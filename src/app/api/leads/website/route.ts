@@ -11,7 +11,9 @@ import { getLicense, licenseProblem } from '@/lib/license';
  *   { "leads": [ { "name": "...", "phone": "...", "email": "...", "course": "...", "message": "...", "campaign": "...", "external_id": "..." } ] }
  *   (a single lead object is accepted too)
  *
- * Duplicates (same phone in the last 60 days, or same external_id) are reported, not re-created.
+ * The same sheet row (same external_id) is never created twice. A new submission from a phone already seen in the
+ * last 60 days (e.g. an enquiry, then the Apply form) is merged into that lead — details appended, course updated —
+ * and reported as "duplicate" so the sheet shows "Already in VidyaOS".
  */
 export const dynamic = 'force-dynamic';
 
@@ -63,19 +65,44 @@ export async function POST(req: Request) {
     if (!l.name && !phone && !email) { results.push({ index, status: 'invalid', error: 'Needs a name, phone or email.' }); continue; }
     if (phone && phone.length < 7) { results.push({ index, status: 'invalid', error: 'Phone number looks too short.' }); continue; }
 
-    // duplicates: same sheet row, or same phone recently
     const marker = l.external_id ? `[ref:${l.external_id}]` : null;
-    const byRef = marker ? await db.admissionEnquiry.findFirst({ where: { notes: { contains: marker } }, select: { enquiry_no: true } }) : null;
-    const dup = byRef ?? (phone && recent.has(phone.slice(-10)) ? { enquiry_no: recent.get(phone.slice(-10))! } : null);
-    if (dup) { results.push({ index, status: 'duplicate', enquiry_no: dup.enquiry_no }); continue; }
-
     const wanted = (l.course ?? '').toLowerCase();
     const course = wanted ? courses.find((c) => c.code.toLowerCase() === wanted || c.name.toLowerCase() === wanted || wanted.includes(c.code.toLowerCase())) : undefined;
     const notes = [
       l.message,
-      ...Object.entries(l.extra ?? {}).slice(0, 15).map(([k, v]) => `${String(k).slice(0, 60)}: ${String(v).slice(0, 300)}`),
+      ...Object.entries(l.extra ?? {}).slice(0, 40).map(([k, v]) => `${String(k).slice(0, 60)}: ${String(v).slice(0, 600)}`),
       marker ?? undefined,
     ].filter(Boolean).join('\n');
+
+    // the very same sheet row sent again: nothing to do
+    const byRef = marker ? await db.admissionEnquiry.findFirst({ where: { notes: { contains: marker } }, select: { enquiry_no: true } }) : null;
+    if (byRef) { results.push({ index, status: 'duplicate', enquiry_no: byRef.enquiry_no }); continue; }
+
+    // same person (phone) already a lead — e.g. sent an enquiry, then the Apply form: merge this submission into that lead
+    const existingNo = phone ? recent.get(phone.slice(-10)) : undefined;
+    if (existingNo) {
+      const ex = await db.admissionEnquiry.findUnique({ where: { enquiry_no: existingNo } });
+      if (ex) {
+        const isApp = l.campaign === 'Application form';
+        const campaigns = new Set((ex.campaign_name ?? '').split(' + ').filter(Boolean));
+        if (l.campaign) campaigns.add(l.campaign);
+        await db.admissionEnquiry.update({
+          where: { id: ex.id },
+          data: {
+            notes: [ex.notes, `— Also submitted: ${l.campaign ?? 'website form'} —`, notes].filter(Boolean).join('\n\n').slice(0, 20000),
+            campaign_name: [...campaigns].join(' + ').slice(0, 100) || null,
+            course_interest: l.course && (isApp || !ex.course_interest) ? l.course : ex.course_interest,
+            email: ex.email ?? email,
+            student_name: isApp && l.name ? l.name : ex.student_name, // the Apply form has the name as on the marks card
+          },
+        });
+        await db.enquiryFollowup.create({
+          data: { admission_enquiry_id: ex.id, followup_at: new Date(), notes: `Merged another website submission (${l.campaign ?? 'form'}${l.external_id ? `, ${l.external_id}` : ''}).`, outcome: 'Merged' },
+        });
+        results.push({ index, status: 'duplicate', enquiry_no: ex.enquiry_no });
+        continue;
+      }
+    }
 
     let created: { enquiry_no: string } | null = null;
     for (let attempt = 0; attempt < 4 && !created; attempt++) {

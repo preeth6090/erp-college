@@ -45,6 +45,31 @@ function vosSetup() {
   vosSyncNewLeads();
 }
 
+/**
+ * Run once after VidyaOS learned to MERGE repeat submissions (same phone, e.g. an enquiry and then the Apply form).
+ * Rows marked "Already in VidyaOS" were skipped before; this clears those marks and sends them again so their
+ * details are merged into the existing lead. Rows already in VidyaOS by their own reference are not duplicated.
+ */
+function vosResendSkipped() {
+  const ss = SpreadsheetApp.getActive();
+  let cleared = 0;
+  VOS_TABS.forEach(function (cfg) {
+    const sheet = ss.getSheetByName(cfg.tab);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
+    const col = headers.indexOf(VOS_SYNC_COLUMN) + 1;
+    if (!col) return;
+    const range = sheet.getRange(2, col, sheet.getLastRow() - 1, 1);
+    const values = range.getValues().map(function (r) {
+      if (String(r[0]).indexOf('Already in VidyaOS') === 0) { cleared++; return ['']; }
+      return r;
+    });
+    range.setValues(values);
+  });
+  console.log('Re-sending ' + cleared + ' skipped row(s).');
+  vosSyncNewLeads();
+}
+
 function vosSyncNewLeads() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
