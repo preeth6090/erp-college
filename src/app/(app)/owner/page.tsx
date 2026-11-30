@@ -53,7 +53,7 @@ export default async function OwnerConsole() {
             <div className="mb-2 text-xs font-semibold text-slate-700">Monthly message limits <span className="font-normal text-slate-500">(blank = unlimited, 0 = none; resets on the 1st, India time)</span></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {LIMIT_KEYS.map((k) => (
-                <Input key={k} label={BUCKET_LABELS[k]} name={`limit_${k}`} type="number" min={0} defaultValue={license.limits[k] ?? ''} />
+                <Input key={k} label={BUCKET_LABELS[k]} name={`limit_${k}`} type="number" min={0} defaultValue={license.limits[k] ?? ''} placeholder={k === 'email_alert' ? 'Blank = days in month + 5' : 'Blank = unlimited'} />
               ))}
             </div>
             <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-500">{quota.map((q) => <span key={q.key}>{q.short}: <b>{q.used}</b> used this month{q.left != null ? `, ${q.left} left` : ''}</span>)}</div>

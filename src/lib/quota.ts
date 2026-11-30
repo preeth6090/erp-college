@@ -6,8 +6,8 @@ import { UserError } from './errors';
 
 /** What each allowance covers, and the notification-log channel its messages are recorded under. */
 export const BUCKETS: Record<LimitKey, { label: string; short: string; channel: string }> = {
-  email_campaign: { label: 'Campaign emails', short: 'Campaign mail', channel: 'Email' },
-  email_alert: { label: 'Alert emails (morning digest)', short: 'Alert mail', channel: 'Email (alert)' },
+  email_campaign: { label: 'Campaign emails', short: 'Campaign', channel: 'Email' },
+  email_alert: { label: 'Alert emails (morning digest)', short: 'Alerts', channel: 'Email (alert)' },
   email_account: { label: 'Password / account emails', short: 'Account mail', channel: 'Email (account)' },
   whatsapp: { label: 'WhatsApp messages', short: 'WhatsApp', channel: 'WhatsApp' },
 };
@@ -30,10 +30,19 @@ const usedThisMonth = unstable_cache(
 
 export type QuotaLine = { key: LimitKey; label: string; short: string; used: number; limit: number | null; left: number | null };
 
+/** Days in the current month (India time) + 5: enough for one morning digest a day plus a few tests. */
+export function defaultAlertLimit(now = new Date()) {
+  const start = monthStartIst(now);
+  const next = new Date(start); next.setUTCMonth(next.getUTCMonth() + 1);
+  return Math.round((next.getTime() - start.getTime()) / 86_400_000) + 5;
+}
+
 export async function quotaStatus(): Promise<QuotaLine[]> {
   const [license, used] = await Promise.all([getLicense(), usedThisMonth()]);
   return LIMIT_KEYS.map((key) => {
-    const b = BUCKETS[key], u = used[b.channel] ?? 0, limit = license.limits[key];
+    const b = BUCKETS[key], u = used[b.channel] ?? 0;
+    // alert emails default to one digest a day (+5) unless the owner sets a number
+    const limit = key === 'email_alert' && license.limits[key] == null ? defaultAlertLimit() : license.limits[key];
     return { key, label: b.label, short: b.short, used: u, limit, left: limit == null ? null : Math.max(0, limit - u) };
   });
 }

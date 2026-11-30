@@ -44,6 +44,11 @@ export const LEAD_STAGE_KEYS = LEAD_STAGES.map((s) => s.key) as unknown as [Lead
 export const NO_CONTACT_STAGES: LeadStage[] = ['DND', 'Not Interested'];
 export const CLOSED_STATUSES = ['Converted', 'Lost'];
 
+/** Thin coloured edge on each lead card. */
+export function stageBar(stage: string | null | undefined) {
+  return ({ Hot: 'bg-rose-600', Warm: 'bg-orange-500', Cold: 'bg-sky-600', RNR: 'bg-violet-600', 'Not Interested': 'bg-slate-400', DND: 'bg-zinc-900' } as Record<string, string>)[stage ?? ''] ?? 'bg-slate-200';
+}
+
 export function stageChip(stage: string | null | undefined) {
   return LEAD_STAGES.find((s) => s.key === stage)?.chip ?? 'bg-white text-slate-500 border-dashed border-slate-300';
 }

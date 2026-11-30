@@ -63,7 +63,7 @@ export default async function Settings() {
         </div>
       )}
       {leadTools && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div>
           <Card title="Leads — morning digest email (7:00 AM)">
             <div className="space-y-4 p-4">
               <ActionForm action={saveDigest} reset={false}>

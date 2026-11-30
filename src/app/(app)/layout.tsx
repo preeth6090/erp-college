@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { can, getUser, isAdmin, isOwner } from '@/lib/auth';
 import { MODULES } from '@/lib/modules';
 import { NAV } from '@/lib/nav';
@@ -25,11 +26,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AppShell
+      initialMini={(await cookies()).get('vos_mini')?.value === '1'}
       viewOnly={viewOnly}
       idleMinutes={user.idleMinutes}
       brand={<div className="min-w-0"><Logo />{user.institution && <div className="mt-1.5 truncate pl-0.5 text-[11px] font-medium text-slate-400">{user.institution}</div>}</div>}
       nav={<Sidebar groups={groups} />}
-      footer={<div className="border-t border-white/5 px-5 py-3 text-[11px] text-slate-500">{CREATOR_LINE}</div>}
+      footer={<div className="border-t border-white/5 px-5 py-3 text-[11px] text-slate-500 lg:group-data-[mini=true]/shell:hidden">{CREATOR_LINE}</div>}
       header={
         <>
           {can(user, 'admissions', 'edit') && (

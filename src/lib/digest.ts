@@ -121,9 +121,9 @@ export async function sendViaResend(to: string[], subject: string, html: string,
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-/** Each digest email counts against the monthly alert-email allowance. */
+/** Each digest send counts as ONE alert against the monthly allowance, however many recipients it has. */
 export async function logAlertEmails(to: string[], subject: string) {
-  await db.notificationLog.createMany({ data: to.map((t) => ({ recipient_name: t, recipient_contact: t, channel: 'Email (alert)', subject, message: 'Morning digest', status: 'Sent', sent_at: new Date() })) });
+  await db.notificationLog.create({ data: { recipient_name: `${to.length} recipient${to.length === 1 ? '' : 's'}`, recipient_contact: to.join(', ').slice(0, 250), channel: 'Email (alert)', subject, message: 'Morning digest', status: 'Sent', sent_at: new Date() } });
 }
 
 /** Scheduled run. Advances the window only after a successful send. */
@@ -134,8 +134,8 @@ export async function runDailyDigest(now = new Date()) {
   if (!cfg.recipients.length) return { sent: false, reason: 'no recipients' };
   if (!process.env.RESEND_API_KEY) return { sent: false, reason: 'RESEND_API_KEY not set' };
   const since = cfg.last_sent ?? new Date(now.getTime() - 24 * 3600_000);
-  let to = cfg.recipients;
-  try { to = cfg.recipients.slice(0, await allowance('email_alert', cfg.recipients.length)); } catch { return { sent: false, reason: 'alert email limit used up' }; }
+  const to = cfg.recipients;
+  try { await allowance('email_alert', 1); } catch { return { sent: false, reason: 'alert email limit used up' }; } // one digest = one alert, however many people get it
   const d = await buildDigest(since, now);
   await sendViaResend(to, d.subject, d.html, d.text, [{ filename: d.pdfName, content: d.pdf }]);
   await logAlertEmails(to, d.subject);
