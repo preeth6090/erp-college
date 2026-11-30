@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
-import { daysLeft, getLicense, licenseProblem, usage } from '@/lib/license';
+import { daysLeft, getLicense, licenseProblem, usage, LIMIT_KEYS } from '@/lib/license';
+import { BUCKETS, quotaStatus } from '@/lib/quota';
+
+const BUCKET_LABELS = Object.fromEntries(Object.entries(BUCKETS).map(([k, b]) => [k, b.label])) as Record<string, string>;
 import { MODULES, PRESETS } from '@/lib/modules';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { OwnerModules } from '@/components/OwnerModules';
@@ -15,10 +18,11 @@ export const dynamic = 'force-dynamic';
 
 export default async function OwnerConsole() {
   await requireOwner();
-  const [license, use, admins, owners] = await Promise.all([
+  const [license, use, admins, owners, quota] = await Promise.all([
     getLicense(), usage(),
     db.user.findMany({ where: { role: { slug: 'super_admin' } }, orderBy: { id: 'asc' } }),
     db.user.findMany({ where: { role: { slug: 'owner' } }, orderBy: { id: 'asc' } }),
+    quotaStatus(),
   ]);
   const problem = licenseProblem(license);
   const left = daysLeft(license);
@@ -44,6 +48,15 @@ export default async function OwnerConsole() {
             <Input label="Max students (blank = unlimited)" name="max_students" type="number" min={1} defaultValue={license.max_students ?? ''} />
             <Input label="Max staff logins (blank = unlimited)" name="max_users" type="number" min={1} defaultValue={license.max_users ?? ''} />
             <Input label="Admission form link (blank = built-in form)" name="apply_url" type="url" defaultValue={license.apply_url} placeholder="https://www.yourcollege.in/apply" className="sm:col-span-2" />
+          </div>
+          <div className="rounded-xl border border-slate-200 p-3">
+            <div className="mb-2 text-xs font-semibold text-slate-700">Monthly message limits <span className="font-normal text-slate-500">(blank = unlimited, 0 = none; resets on the 1st, India time)</span></div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {LIMIT_KEYS.map((k) => (
+                <Input key={k} label={BUCKET_LABELS[k]} name={`limit_${k}`} type="number" min={0} defaultValue={license.limits[k] ?? ''} />
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-500">{quota.map((q) => <span key={q.key}>{q.short}: <b>{q.used}</b> used this month{q.left != null ? `, ${q.left} left` : ''}</span>)}</div>
           </div>
           <p className="text-xs text-slate-500">When validity ends, or if the status is Suspended, everyone at the institution is signed out and cannot sign in — only owner accounts can. Students and guardians do not count towards the staff-login limit.</p>
           <SubmitButton>Save subscription</SubmitButton>

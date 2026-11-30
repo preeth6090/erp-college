@@ -1556,3 +1556,21 @@ model Invite {
 
   @@map("invites")
 }
+
+/// A saved lead campaign: who it goes to (by lead stage / course) and what it says.
+model LeadCampaign {
+  id              Int       @id @default(autoincrement())
+  name            String
+  channel         String    @default("WhatsApp") // WhatsApp | SMS | Email
+  stages          String    @default("") // comma list of lead stages; "none" = no stage yet
+  course_contains String?
+  subject         String?
+  message         String
+  last_sent_at    DateTime?
+  last_sent_count Int?
+  created_by_id   Int?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  @@map("lead_campaigns")
+}

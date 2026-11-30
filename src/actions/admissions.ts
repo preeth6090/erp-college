@@ -216,16 +216,3 @@ export async function addFollowup(_p: ActionState, fd: FormData): Promise<Action
   });
 }
 
-export async function bulkNotifyEnquiries(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return run({ module: 'enquiries' }, async () => {
-    const d = parse(z.object({ channel: oneOf(['Email', 'SMS', 'WhatsApp']), message: str(5000) }), fd);
-    // never message people who asked not to be contacted or said no
-    const list = await db.admissionEnquiry.findMany({
-      where: { status: { in: ['New', 'Follow-up'] }, OR: [{ lead_stage: null }, { lead_stage: { notIn: NO_CONTACT_STAGES } }] },
-    });
-    for (const e of list) {
-      await notify({ name: e.student_name, contact: d.channel === 'Email' ? (e.email ?? e.phone) : e.phone, channel: d.channel, subject: 'Admission Counselling Update', message: d.message });
-    }
-    return `Bulk ${d.channel} sent to ${list.length} active enquiries.`;
-  });
-}

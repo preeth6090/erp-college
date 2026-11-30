@@ -12,7 +12,10 @@ export const NAV: NavGroup[] = [
     items: MODULES.filter((m) => m.group === g).flatMap((m): NavItem[] => [
       { href: m.href, label: m.label, icon: m.key, module: m.key },
       // adding leads by hand lives on its own page, for people who can edit Enquiries (not telecallers)
-      ...(m.key === 'enquiries' ? [{ href: '/enquiries/new', label: 'Add Student', icon: 'students', module: m.key, level: 'edit' as const }] : []),
+      ...(m.key === 'enquiries' ? [
+        { href: '/enquiries/new', label: 'Add Student', icon: 'students', module: m.key, level: 'edit' as const },
+        { href: '/campaigns', label: 'Send Campaign', icon: 'communication', module: m.key, level: 'edit' as const },
+      ] : []),
     ]),
   })),
   {

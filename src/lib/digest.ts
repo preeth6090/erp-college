@@ -3,6 +3,7 @@ import { db } from './db';
 import { getLicense, licenseProblem } from './license';
 import { renderDigestPdf, type FollowRow } from './digestPdf';
 import { LEAD_STAGES } from './leadStages';
+import { allowance } from './quota';
 
 /**
  * The morning digest: ONE email listing everything new in Enquiry & CRM since the last one
@@ -120,6 +121,11 @@ export async function sendViaResend(to: string[], subject: string, html: string,
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
+/** Each digest email counts against the monthly alert-email allowance. */
+export async function logAlertEmails(to: string[], subject: string) {
+  await db.notificationLog.createMany({ data: to.map((t) => ({ recipient_name: t, recipient_contact: t, channel: 'Email (alert)', subject, message: 'Morning digest', status: 'Sent', sent_at: new Date() })) });
+}
+
 /** Scheduled run. Advances the window only after a successful send. */
 export async function runDailyDigest(now = new Date()) {
   if (licenseProblem(await getLicense())) return { sent: false, reason: 'licence inactive' };
@@ -128,8 +134,11 @@ export async function runDailyDigest(now = new Date()) {
   if (!cfg.recipients.length) return { sent: false, reason: 'no recipients' };
   if (!process.env.RESEND_API_KEY) return { sent: false, reason: 'RESEND_API_KEY not set' };
   const since = cfg.last_sent ?? new Date(now.getTime() - 24 * 3600_000);
+  let to = cfg.recipients;
+  try { to = cfg.recipients.slice(0, await allowance('email_alert', cfg.recipients.length)); } catch { return { sent: false, reason: 'alert email limit used up' }; }
   const d = await buildDigest(since, now);
-  await sendViaResend(cfg.recipients, d.subject, d.html, d.text, [{ filename: d.pdfName, content: d.pdf }]);
+  await sendViaResend(to, d.subject, d.html, d.text, [{ filename: d.pdfName, content: d.pdf }]);
+  await logAlertEmails(to, d.subject);
   await setDigestSetting('last', now.toISOString());
-  return { sent: true, to: cfg.recipients.length, ...d.counts };
+  return { sent: true, to: to.length, ...d.counts };
 }

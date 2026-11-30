@@ -9,6 +9,7 @@ import { AppShell } from '@/components/AppShell';
 import { Logo } from '@/components/Logo';
 import { LogOut, KeyRound, ExternalLink } from 'lucide-react';
 import { logout } from '@/actions/auth';
+import { QuotaBadges } from '@/components/QuotaBadges';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -36,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               Admission form <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           )}
+          {isAdmin(user) && <QuotaBadges href={isOwner(user) ? '/owner' : '/settings#limits'} />}
           <Link href="/account/password" title="Change password" className="hidden rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 sm:inline-flex"><KeyRound className="h-4 w-4" /></Link>
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-bold text-white shadow-sm">

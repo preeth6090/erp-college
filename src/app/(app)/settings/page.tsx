@@ -4,7 +4,7 @@ import { ActionForm, SubmitButton } from '@/components/forms';
 import { Badge, Card, FormGrid, Input, LinkButton, PageHeader, Select, Table, Td, Textarea } from '@/components/ui';
 import { saveModuleSwitches, storeCampus, storeCollege, updateCampus, updateCollege, updateSetting } from '@/actions/settings';
 import { saveDigest, sendTestDigest } from '@/actions/digest';
-import { bulkNotifyEnquiries } from '@/actions/admissions';
+import { quotaStatus } from '@/lib/quota';
 import { getDigestConfig } from '@/lib/digest';
 import { ALWAYS_ON, MODULES, MODULE_KEYS } from '@/lib/modules';
 import { getLicense } from '@/lib/license';
@@ -19,6 +19,7 @@ export default async function Settings() {
   const digest = await getDigestConfig();
   const granted = MODULES.filter((m) => (license.modules ?? MODULE_KEYS).includes(m.key) && !ALWAYS_ON.includes(m.key));
   const leadTools = can(me, 'enquiries', 'edit');
+  const quota = isAdmin(me) ? await quotaStatus() : [];
   const [campuses, colleges, roles, settings, auditLogs] = await Promise.all([
     db.campus.findMany(), db.college.findMany({ include: { campus: true } }), db.role.findMany(), db.systemSetting.findMany(),
     db.auditLog.findMany({ include: { user: true }, orderBy: { created_at: 'desc' }, take: 30 }),
@@ -44,16 +45,25 @@ export default async function Settings() {
           </ActionForm>
         </Card>
       )}
+      {isAdmin(me) && (
+        <div id="limits">
+          <Card title="Message limits this month">
+            <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+              {quota.map((q) => (
+                <div key={q.key} className="rounded-xl border border-slate-200 p-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{q.label}</div>
+                  <div className="mt-1 text-2xl font-bold text-slate-800">{q.left == null ? '∞' : q.left} <span className="text-xs font-medium text-slate-500">left</span></div>
+                  <div className="text-xs text-slate-500">{q.used} used{q.limit != null ? ` of ${q.limit}` : ' · no limit'}</div>
+                  {q.limit ? <div className="mt-2 h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${q.left! <= q.limit * 0.1 ? 'bg-rose-500' : 'bg-indigo-500'}`} style={{ width: `${Math.min(100, (q.used / q.limit) * 100)}%` }} /></div> : null}
+                </div>
+              ))}
+            </div>
+            <p className="px-4 pb-3 text-[11px] text-slate-500">Limits are set by the software owner and reset on the 1st of each month. When one runs out, that kind of message stops until next month.</p>
+          </Card>
+        </div>
+      )}
       {leadTools && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Leads — bulk message to active leads">
-            <ActionForm action={bulkNotifyEnquiries} className="space-y-3 p-4">
-              <p className="text-xs text-slate-500">Goes to every lead that is New or Follow-up. DND and Not Interested leads are always left out.</p>
-              <Select label="Channel" name="channel" options={['WhatsApp', 'SMS', 'Email']} />
-              <Textarea label="Message" name="message" required placeholder="Message to all active leads..." />
-              <SubmitButton tone="emerald">Send bulk message</SubmitButton>
-            </ActionForm>
-          </Card>
           <Card title="Leads — morning digest email (7:00 AM)">
             <div className="space-y-4 p-4">
               <ActionForm action={saveDigest} reset={false}>

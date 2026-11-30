@@ -58,9 +58,13 @@ export async function runPublic(fn: () => Promise<string | void>): Promise<Actio
   }
 }
 
+/**
+ * Records a message VidyaOS *would* send. No WhatsApp/SMS/email service is connected to this path, so it is logged as
+ * not delivered (and under its own channel name, so it never counts against the monthly message limits).
+ */
 export async function notify(n: { name: string; contact: string; channel: string; subject: string; message: string }) {
   await db.notificationLog.create({
-    data: { recipient_name: n.name, recipient_contact: n.contact, channel: n.channel, subject: n.subject, message: n.message, status: 'Sent', sent_at: new Date() },
+    data: { recipient_name: n.name, recipient_contact: n.contact, channel: `${n.channel} (log only)`, subject: n.subject, message: n.message, status: 'Not delivered — no service connected', sent_at: new Date() },
   });
 }
 

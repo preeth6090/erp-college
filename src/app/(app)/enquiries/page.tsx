@@ -5,6 +5,7 @@ import { Badge, Card, LinkButton, PageHeader, Table, Td, inputCls } from '@/comp
 import { fmtDate } from '@/lib/format';
 import { addFollowup } from '@/actions/admissions';
 import { LeadFilters } from '@/components/LeadFilters';
+import { leadFacts } from '@/lib/leadFacts';
 import Link from 'next/link';
 import type { Prisma } from '@prisma/client';
 import { LEAD_STAGES, stageChip, dateToIstInput, fmtFollowup } from '@/lib/leadStages';
@@ -231,22 +232,6 @@ function CallNotes({ calls, remarks }: { calls: Call[]; remarks: string | null }
   );
 }
 
-
-/** Reads "Label: value" lines the website lead arrived with (board, marks, parents' phones, hostel…). */
-function leadFacts(notes: string | null) {
-  const facts: Record<string, string> = {};
-  for (const line of (notes ?? '').split('\n')) {
-    const m = line.match(/^([^:]{2,40}):\s*(.+)$/);
-    const key = m?.[1].trim().toLowerCase();
-    if (m && key && !(key in facts)) facts[key] = m[2].trim(); // first value wins (a merged lead keeps its original details first)
-  }
-  const get = (...keys: string[]) => keys.map((k) => facts[k.toLowerCase()]).find(Boolean);
-  return {
-    father: get("Father's Phone"), mother: get("Mother's Phone"),
-    board: get('Board'), tenth: get('10th Marks (%)'), twelfth: get('PUC/12th Marks (%)'), neet: get('NEET Score'),
-    stay: get('Day Scholar or Hostel'),
-  };
-}
 
 const dialable = (p?: string) => (p ? p.replace(/[^\d+]/g, '') : '');
 
