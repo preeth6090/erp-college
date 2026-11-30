@@ -13,6 +13,7 @@ import { todayDate, addDays } from '@/lib/format';
 import { Prisma } from '@prisma/client';
 import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES } from '@/lib/leadStages';
 import { assignableUsers } from '@/lib/leadAssignees';
+import { can } from '@/lib/auth';
 
 const year = () => new Date().getFullYear();
 const rand = (a: number, b: number) => Math.floor(Math.random() * (b - a + 1)) + a;
@@ -153,17 +154,22 @@ async function assertAssignable(userId: number) {
   if (!(await assignableUsers()).some((u) => u.id === userId)) throw new UserError('That person cannot be allotted leads. Give their role edit access to Enquiries first.');
 }
 
-/** One row's "Save": note, lead stage, allotted BDE and status. Records who allotted it and who closed it. */
+/**
+ * One row's "Save": note, lead stage, allotted BDE and status. Records who allotted it and who closed it.
+ * View-only users (telecallers) may change only stage, status and notes — allotment and lead details stay as they are.
+ */
 export async function addFollowup(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return run({ module: 'enquiries' }, async (user) => {
+  return run({ module: 'enquiries', level: 'view' }, async (user) => {
+    const full = can(user, 'enquiries', 'edit');
     const d = parse(z.object({
       id: int(1), notes: optStr(5000), outcome: optStr(60), status: oneOf(['New', 'Follow-up', 'Converted', 'Lost']),
       lead_stage: z.preprocess((v) => (v === '' ? undefined : v), z.enum(LEAD_STAGE_KEYS).optional()),
       counsellor_id: optInt(1), lost_reason: optStr(255), next_followup_date: optDate(), course_interest: optStr(255),
     }), fd);
+    if (!full) { d.counsellor_id = undefined; d.course_interest = undefined; d.lost_reason = undefined; d.next_followup_date = undefined; }
     const enq = await db.admissionEnquiry.findUniqueOrThrow({ where: { id: d.id }, include: { counsellor: { select: { name: true } } } });
     const stage = d.lead_stage ?? null;
-    const assignee = d.counsellor_id ?? null;
+    const assignee = full ? (d.counsellor_id ?? null) : enq.counsellor_id;
     const changes: string[] = [];
     const data: Prisma.AdmissionEnquiryUncheckedUpdateInput = {
       status: d.status, lead_stage: stage,

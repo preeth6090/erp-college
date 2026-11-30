@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { requireModule } from '@/lib/auth';
+import { can, requireModule } from '@/lib/auth';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Badge, Card, FormGrid, Input, PageHeader, Select, Table, Td, Textarea, inputCls } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
@@ -39,6 +39,7 @@ const dayStart = (s?: string) => (s && !Number.isNaN(Date.parse(s)) ? new Date(`
 
 export default async function Enquiries({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireModule('enquiries');
+  const canEdit = can(me, 'enquiries', 'edit'); // false for telecallers: lead list + stage/status/notes only
   const params = await searchParams;
   const { q, source, status, stage, bde, course, from, to } = params;
   const digest = await getDigestConfig();
@@ -96,6 +97,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
           {' '}— new website leads start here; the BDE sets the stage after the first call. Status (New → Follow-up → Converted / Lost) tracks where the admission stands, and closing a lead records who closed it.
         </p>
       </Card>
+      {canEdit && (<>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Register Student Enquiry (Walk-in / Phone / Online)" className="lg:col-span-2">
           <ActionForm action={storeEnquiry}>
@@ -136,6 +138,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
           </ActionForm>
         </div>
       </Card>
+      </>)}
       <Card title={`Enquiries (${enquiries.length}${enquiries.length === 500 ? '+' : ''})`} actions={
         <form method="GET" className="flex flex-wrap items-center gap-2">
           <input type="search" name="q" defaultValue={q ?? ''} placeholder="Search name, phone, email, enquiry no, BDE, notes…" className={inputCls + ' w-72 py-1 text-xs'} />
@@ -176,15 +179,15 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
                     <option value="">Stage: not set</option>
                     {LEAD_STAGES.map((s) => <option key={s.key}>{s.key}</option>)}
                   </select>
-                  <select name="counsellor_id" defaultValue={e.counsellor_id ?? ''} aria-label="Allot to BDE" className={inputCls + ' py-1 text-xs'}>
+                  {canEdit && <select name="counsellor_id" defaultValue={e.counsellor_id ?? ''} aria-label="Allot to BDE" className={inputCls + ' py-1 text-xs'}>
                     <option value="">Not allotted</option>
                     {bdeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+                  </select>}
                   <select name="status" defaultValue={e.status} aria-label="Status" className={inputCls + ' py-1 text-xs'}>
                     {['New', 'Follow-up', 'Converted', 'Lost'].map((s) => <option key={s}>{s}</option>)}
                   </select>
                   <input name="notes" placeholder="Call note (optional)" className={inputCls + ' py-1 text-xs'} />
-                  <input name="course_interest" list="course-choices" defaultValue={e.course_interest ?? ''} placeholder="Interested in (course)" aria-label="Interested in" className={inputCls + ' col-span-2 py-1 text-xs'} />
+                  {canEdit && <input name="course_interest" list="course-choices" defaultValue={e.course_interest ?? ''} placeholder="Interested in (course)" aria-label="Interested in" className={inputCls + ' col-span-2 py-1 text-xs'} />}
                   <div className="col-span-2"><SubmitButton tone="slate">Save</SubmitButton></div>
                 </ActionForm>
               </Td>
