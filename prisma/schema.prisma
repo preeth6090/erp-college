@@ -142,7 +142,9 @@ model User {
   campus                Campus?                @relation(fields: [campus_id], references: [id], onDelete: SetNull)
   college               College?               @relation(fields: [college_id], references: [id], onDelete: SetNull)
   auditLogs             AuditLog[]
-  admissionEnquiries    AdmissionEnquiry[]
+  admissionEnquiries    AdmissionEnquiry[]     @relation("EnquiryCounsellor")
+  enquiriesAssigned     AdmissionEnquiry[]     @relation("EnquiryAssignedBy")
+  enquiriesClosed       AdmissionEnquiry[]     @relation("EnquiryClosedBy")
   enquiryFollowups      EnquiryFollowup[]
   students              Student[]
   studentGuardians      StudentGuardian[]
@@ -319,8 +321,14 @@ model AdmissionEnquiry {
   source             String    @default("Walk-in")
   campaign_name      String?
   course_id          Int?
+  course_interest    String?
   counsellor_id      Int?
   status             String    @default("New")
+  lead_stage         String?
+  assigned_by_id     Int?
+  assigned_at        DateTime?
+  closed_by_id       Int?
+  closed_at          DateTime?
   lost_reason        String?
   next_followup_date DateTime?
   notes              String?
@@ -328,7 +336,9 @@ model AdmissionEnquiry {
   updated_at         DateTime  @updatedAt
 
   course           Course?           @relation(fields: [course_id], references: [id], onDelete: SetNull)
-  counsellor       User?             @relation(fields: [counsellor_id], references: [id], onDelete: SetNull)
+  counsellor       User?             @relation("EnquiryCounsellor", fields: [counsellor_id], references: [id], onDelete: SetNull)
+  assignedBy       User?             @relation("EnquiryAssignedBy", fields: [assigned_by_id], references: [id], onDelete: SetNull)
+  closedBy         User?             @relation("EnquiryClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull)
   enquiryFollowups EnquiryFollowup[]
 
   @@map("admission_enquiries")

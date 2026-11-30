@@ -56,6 +56,8 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     grants: [...edit('students', 'academics', 'certificates'), ...view('admissions', 'enquiries', 'timetable', 'exams')] },
   { slug: 'admission_officer', name: 'Admission Officer', description: 'Enquiries, online applications and merit lists', system: false,
     grants: [...edit('admissions', 'enquiries'), ...view('students', 'communication')] },
+  { slug: 'bde', name: 'BDE (Lead Caller)', description: 'Business Development Executive: calls the leads allotted to them, updates lead stage and closes them', system: false,
+    grants: [...edit('enquiries')] },
   { slug: 'exam_controller', name: 'Exam Controller', description: 'Exam schedules, marks entry and result publication', system: false,
     grants: [...edit('exams'), ...view('attendance', 'students', 'academics', 'certificates')] },
   { slug: 'hod', name: 'Head of Department', description: 'Timetable, attendance and academic oversight for a department', system: false,

@@ -10,6 +10,9 @@ import { parse, str, optStr, optEmail, optDate, optNum, oneOf, int, optInt, emai
 import { saveUpload } from '@/lib/upload';
 import { assertStudentCapacity } from '@/lib/license';
 import { todayDate, addDays } from '@/lib/format';
+import { Prisma } from '@prisma/client';
+import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES } from '@/lib/leadStages';
+import { assignableUsers } from '@/lib/leadAssignees';
 
 const year = () => new Date().getFullYear();
 const rand = (a: number, b: number) => Math.floor(Math.random() * (b - a + 1)) + a;
@@ -123,34 +126,83 @@ export async function updateApplicationStatus(_p: ActionState, fd: FormData): Pr
 }
 
 export async function storeEnquiry(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return run({ module: 'enquiries' }, async () => {
+  return run({ module: 'enquiries' }, async (user) => {
     const d = parse(
       z.object({
         student_name: str(), phone: str(20), email: optEmail(),
         source: oneOf(['Walk-in', 'Telephone', 'Online', 'Campaign', 'Referral', 'Website']),
         campaign_name: optStr(100), course_id: optInt(1), counsellor_id: optInt(1), next_followup_date: optDate(), notes: optStr(),
+        lead_stage: z.preprocess((v) => (v === '' ? undefined : v), z.enum(LEAD_STAGE_KEYS).optional()),
+        course_interest: optStr(255),
       }),
       fd,
     );
-    await db.admissionEnquiry.create({ data: { ...d, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New' } });
+    if (d.counsellor_id) await assertAssignable(d.counsellor_id);
+    const picked = d.course_id ? await db.course.findUnique({ where: { id: d.course_id }, select: { name: true } }) : null;
+    await db.admissionEnquiry.create({
+      data: {
+        ...d, course_interest: d.course_interest ?? picked?.name, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New',
+        ...(d.counsellor_id ? { assigned_by_id: user.id, assigned_at: new Date() } : {}),
+      },
+    });
     return 'Admission enquiry registered.';
   });
 }
 
+async function assertAssignable(userId: number) {
+  if (!(await assignableUsers()).some((u) => u.id === userId)) throw new UserError('That person cannot be allotted leads. Give their role edit access to Enquiries first.');
+}
+
+/** One row's "Save": note, lead stage, allotted BDE and status. Records who allotted it and who closed it. */
 export async function addFollowup(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run({ module: 'enquiries' }, async (user) => {
-    const d = parse(z.object({ id: int(1), notes: str(5000), outcome: optStr(60), status: oneOf(['New', 'Follow-up', 'Converted', 'Lost']), lost_reason: optStr(255), next_followup_date: optDate() }), fd);
-    const enq = await db.admissionEnquiry.findUniqueOrThrow({ where: { id: d.id } });
-    await db.enquiryFollowup.create({ data: { admission_enquiry_id: enq.id, user_id: user.id, followup_at: new Date(), notes: d.notes, outcome: d.outcome ?? d.status } });
-    await db.admissionEnquiry.update({ where: { id: enq.id }, data: { status: d.status, lost_reason: d.lost_reason ?? enq.lost_reason, next_followup_date: d.next_followup_date ?? enq.next_followup_date } });
-    return 'Follow-up logged and enquiry status updated.';
+    const d = parse(z.object({
+      id: int(1), notes: optStr(5000), outcome: optStr(60), status: oneOf(['New', 'Follow-up', 'Converted', 'Lost']),
+      lead_stage: z.preprocess((v) => (v === '' ? undefined : v), z.enum(LEAD_STAGE_KEYS).optional()),
+      counsellor_id: optInt(1), lost_reason: optStr(255), next_followup_date: optDate(), course_interest: optStr(255),
+    }), fd);
+    const enq = await db.admissionEnquiry.findUniqueOrThrow({ where: { id: d.id }, include: { counsellor: { select: { name: true } } } });
+    const stage = d.lead_stage ?? null;
+    const assignee = d.counsellor_id ?? null;
+    const changes: string[] = [];
+    const data: Prisma.AdmissionEnquiryUncheckedUpdateInput = {
+      status: d.status, lead_stage: stage,
+      lost_reason: d.lost_reason ?? enq.lost_reason, next_followup_date: d.next_followup_date ?? enq.next_followup_date,
+    };
+
+    if (stage !== enq.lead_stage) changes.push(`Stage: ${enq.lead_stage ?? 'not set'} → ${stage ?? 'not set'}`);
+    if (d.course_interest !== undefined && d.course_interest !== enq.course_interest) {
+      data.course_interest = d.course_interest;
+      changes.push(`Interested in: ${d.course_interest}`);
+    }
+    if (assignee !== enq.counsellor_id) {
+      if (assignee) await assertAssignable(assignee);
+      const name = assignee ? (await db.user.findUnique({ where: { id: assignee }, select: { name: true } }))?.name : null;
+      Object.assign(data, { counsellor_id: assignee, assigned_by_id: assignee ? user.id : null, assigned_at: assignee ? new Date() : null });
+      changes.push(assignee ? `Allotted to ${name}${enq.counsellor ? ` (was ${enq.counsellor.name})` : ''}` : 'Unassigned');
+    }
+    const wasClosed = CLOSED_STATUSES.includes(enq.status);
+    const nowClosed = CLOSED_STATUSES.includes(d.status);
+    if (d.status !== enq.status) changes.push(`Status: ${enq.status} → ${d.status}`);
+    if (nowClosed && !wasClosed) Object.assign(data, { closed_by_id: user.id, closed_at: new Date() });
+    if (!nowClosed && wasClosed) Object.assign(data, { closed_by_id: null, closed_at: null }); // reopened
+
+    if (!d.notes && changes.length === 0) throw new UserError('Nothing changed — add a note or change the stage, BDE or status.');
+    await db.enquiryFollowup.create({
+      data: { admission_enquiry_id: enq.id, user_id: user.id, followup_at: new Date(), notes: [d.notes, ...changes].filter(Boolean).join('\n'), outcome: d.outcome ?? stage ?? d.status },
+    });
+    await db.admissionEnquiry.update({ where: { id: enq.id }, data });
+    return nowClosed && !wasClosed ? `Lead closed as ${d.status} by ${user.name}.` : 'Lead updated.';
   });
 }
 
 export async function bulkNotifyEnquiries(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run({ module: 'enquiries' }, async () => {
     const d = parse(z.object({ channel: oneOf(['Email', 'SMS', 'WhatsApp']), message: str(5000) }), fd);
-    const list = await db.admissionEnquiry.findMany({ where: { status: { in: ['New', 'Follow-up'] } } });
+    // never message people who asked not to be contacted or said no
+    const list = await db.admissionEnquiry.findMany({
+      where: { status: { in: ['New', 'Follow-up'] }, OR: [{ lead_stage: null }, { lead_stage: { notIn: NO_CONTACT_STAGES } }] },
+    });
     for (const e of list) {
       await notify({ name: e.student_name, contact: d.channel === 'Email' ? (e.email ?? e.phone) : e.phone, channel: d.channel, subject: 'Admission Counselling Update', message: d.message });
     }

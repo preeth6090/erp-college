@@ -73,7 +73,6 @@ export async function POST(req: Request) {
     const course = wanted ? courses.find((c) => c.code.toLowerCase() === wanted || c.name.toLowerCase() === wanted || wanted.includes(c.code.toLowerCase())) : undefined;
     const notes = [
       l.message,
-      l.course && !course ? `Interested in: ${l.course}` : undefined,
       ...Object.entries(l.extra ?? {}).slice(0, 15).map(([k, v]) => `${String(k).slice(0, 60)}: ${String(v).slice(0, 300)}`),
       marker ?? undefined,
     ].filter(Boolean).join('\n');
@@ -85,7 +84,7 @@ export async function POST(req: Request) {
           data: {
             enquiry_no: `ENQ-${new Date().getFullYear()}-W${Math.floor(10000 + Math.random() * 90000)}`,
             student_name: l.name || email || phone, phone: l.phone || '—', email, source: 'Website', campaign_name: l.campaign,
-            course_id: course?.id, status: 'New', notes: notes || undefined,
+            course_id: course?.id, course_interest: l.course || course?.name, status: 'New', notes: notes || undefined,
           },
           select: { enquiry_no: true },
         });
