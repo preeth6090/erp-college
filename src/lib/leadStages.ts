@@ -47,3 +47,21 @@ export const CLOSED_STATUSES = ['Converted', 'Lost'];
 export function stageChip(stage: string | null | undefined) {
   return LEAD_STAGES.find((s) => s.key === stage)?.chip ?? 'bg-white text-slate-500 border-dashed border-slate-300';
 }
+
+/** A `datetime-local` value ("2026-12-02T16:30") is India time; turn it into a real Date. */
+export function istInputToDate(v: string | null | undefined): Date | null {
+  if (!v || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}:00+05:30`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** The value a `datetime-local` input needs to show a Date in India time. */
+export function dateToIstInput(d: Date | null | undefined): string {
+  if (!d) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** "Tue 2 Dec, 4:30 pm" in India time. */
+export const fmtFollowup = (d: Date) =>
+  new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(d);

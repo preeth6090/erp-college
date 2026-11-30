@@ -11,7 +11,7 @@ import { saveUpload } from '@/lib/upload';
 import { assertStudentCapacity } from '@/lib/license';
 import { todayDate, addDays } from '@/lib/format';
 import { Prisma } from '@prisma/client';
-import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES } from '@/lib/leadStages';
+import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES, istInputToDate, fmtFollowup } from '@/lib/leadStages';
 import { assignableUsers } from '@/lib/leadAssignees';
 import { can } from '@/lib/auth';
 
@@ -132,7 +132,7 @@ export async function storeEnquiry(_p: ActionState, fd: FormData): Promise<Actio
       z.object({
         student_name: str(), phone: str(20), email: optEmail(),
         source: oneOf(['Walk-in', 'Telephone', 'Online', 'Campaign', 'Referral', 'Website']),
-        campaign_name: optStr(100), course_id: optInt(1), counsellor_id: optInt(1), next_followup_date: optDate(), notes: optStr(),
+        campaign_name: optStr(100), course_id: optInt(1), counsellor_id: optInt(1), notes: optStr(), followup_at: optStr(20), discount: optStr(255),
         lead_stage: z.preprocess((v) => (v === '' ? undefined : v), z.enum(LEAD_STAGE_KEYS).optional()),
         course_interest: optStr(255),
       }),
@@ -140,9 +140,10 @@ export async function storeEnquiry(_p: ActionState, fd: FormData): Promise<Actio
     );
     if (d.counsellor_id) await assertAssignable(d.counsellor_id);
     const picked = d.course_id ? await db.course.findUnique({ where: { id: d.course_id }, select: { name: true } }) : null;
+    const { followup_at, ...rest } = d;
     await db.admissionEnquiry.create({
       data: {
-        ...d, course_interest: d.course_interest ?? picked?.name, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New',
+        ...rest, next_followup_date: istInputToDate(followup_at), course_interest: d.course_interest ?? picked?.name, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New',
         ...(d.counsellor_id ? { assigned_by_id: user.id, assigned_at: new Date() } : {}),
       },
     });
@@ -164,19 +165,32 @@ export async function addFollowup(_p: ActionState, fd: FormData): Promise<Action
     const d = parse(z.object({
       id: int(1), notes: optStr(5000), outcome: optStr(60), status: oneOf(['New', 'Follow-up', 'Converted', 'Lost']),
       lead_stage: z.preprocess((v) => (v === '' ? undefined : v), z.enum(LEAD_STAGE_KEYS).optional()),
-      counsellor_id: optInt(1), lost_reason: optStr(255), next_followup_date: optDate(), course_interest: optStr(255),
+      counsellor_id: optInt(1), lost_reason: optStr(255), course_interest: optStr(255), followup_at: optStr(20), discount: optStr(255),
     }), fd);
-    if (!full) { d.counsellor_id = undefined; d.course_interest = undefined; d.lost_reason = undefined; d.next_followup_date = undefined; }
+    // telecallers may schedule the next call, but not allot, edit details or record a discount
+    if (!full) { d.counsellor_id = undefined; d.course_interest = undefined; d.lost_reason = undefined; d.discount = undefined; }
     const enq = await db.admissionEnquiry.findUniqueOrThrow({ where: { id: d.id }, include: { counsellor: { select: { name: true } } } });
     const stage = d.lead_stage ?? null;
     const assignee = full ? (d.counsellor_id ?? null) : enq.counsellor_id;
     const changes: string[] = [];
     const data: Prisma.AdmissionEnquiryUncheckedUpdateInput = {
       status: d.status, lead_stage: stage,
-      lost_reason: d.lost_reason ?? enq.lost_reason, next_followup_date: d.next_followup_date ?? enq.next_followup_date,
+      lost_reason: d.lost_reason ?? enq.lost_reason,
     };
 
     if (stage !== enq.lead_stage) changes.push(`Stage: ${enq.lead_stage ?? 'not set'} → ${stage ?? 'not set'}`);
+    if (fd.has('followup_at')) { // the row form always sends it; blank = no follow-up planned
+      const at = istInputToDate(d.followup_at);
+      if (d.followup_at && !at) throw new UserError('Follow-up date/time is not valid.');
+      if ((at?.getTime() ?? null) !== (enq.next_followup_date?.getTime() ?? null)) {
+        data.next_followup_date = at;
+        changes.push(at ? `Follow-up scheduled: ${fmtFollowup(at)}` : 'Follow-up cleared');
+      }
+    }
+    if (full && fd.has('discount') && (d.discount ?? null) !== enq.discount) {
+      data.discount = d.discount ?? null;
+      changes.push(d.discount ? `Discount offered: ${d.discount}` : 'Discount removed');
+    }
     if (d.course_interest !== undefined && d.course_interest !== enq.course_interest) {
       data.course_interest = d.course_interest;
       changes.push(`Interested in: ${d.course_interest}`);

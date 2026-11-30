@@ -34,7 +34,8 @@ export default async function AddStudent() {
               <Select label="Lead Stage" name="lead_stage" placeholder="Not set" options={LEAD_STAGES.map((s) => s.key)} />
               <Select label="Allot to BDE / Telecaller" name="counsellor_id" placeholder="Not allotted yet" options={counsellors.map((u) => ({ value: u.id, label: u.name }))} />
               <Input label="Campaign / Reference" name="campaign_name" />
-              <Input label="Next Follow-up" name="next_followup_date" type="date" />
+              <Input label="Schedule follow-up (date & time)" name="followup_at" type="datetime-local" />
+              <Input label="Discount offered" name="discount" placeholder="e.g. ₹10,000 off tuition" />
             </FormGrid>
             <datalist id="course-choices">{courseChoices.map((c) => <option key={c} value={c} />)}</datalist>
             <SubmitButton>Add Student</SubmitButton>

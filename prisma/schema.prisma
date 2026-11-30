@@ -329,6 +329,7 @@ model AdmissionEnquiry {
   assigned_at        DateTime?
   closed_by_id       Int?
   closed_at          DateTime?
+  discount           String?
   lost_reason        String?
   next_followup_date DateTime?
   notes              String?

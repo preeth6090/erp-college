@@ -7,7 +7,7 @@ import { addFollowup } from '@/actions/admissions';
 import { LeadFilters } from '@/components/LeadFilters';
 import Link from 'next/link';
 import type { Prisma } from '@prisma/client';
-import { LEAD_STAGES, stageChip } from '@/lib/leadStages';
+import { LEAD_STAGES, stageChip, dateToIstInput, fmtFollowup } from '@/lib/leadStages';
 import { assignableUsers } from '@/lib/leadAssignees';
 
 export const metadata = { title: 'Enquiry & Admission CRM' };
@@ -65,6 +65,16 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
     assignableUsers(),
     db.admissionEnquiry.groupBy({ by: ['lead_stage'], _count: { _all: true } }),
   ]);
+  const monthStart = new Date(`${dateToIstInput(new Date()).slice(0, 7)}-01T00:00:00+05:30`);
+  const [admitted, admittedMonth, bySource, byCloser, dueToday] = await Promise.all([
+    db.admissionEnquiry.count({ where: { status: 'Converted' } }),
+    db.admissionEnquiry.count({ where: { status: 'Converted', closed_at: { gte: monthStart } } }),
+    db.admissionEnquiry.groupBy({ by: ['source'], where: { status: 'Converted' }, _count: { _all: true } }),
+    db.admissionEnquiry.groupBy({ by: ['closed_by_id'], where: { status: 'Converted' }, _count: { _all: true } }),
+    db.admissionEnquiry.count({ where: { status: { in: ['New', 'Follow-up'] }, next_followup_date: { lte: new Date(`${dateToIstInput(new Date()).slice(0, 10)}T23:59:59+05:30`) } } }),
+  ]);
+  const closerNames = new Map((await db.user.findMany({ where: { id: { in: byCloser.map((c) => c.closed_by_id).filter((x): x is number => !!x) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+  const now = new Date();
   const interests = await db.admissionEnquiry.findMany({ where: { course_interest: { not: null } }, distinct: ['course_interest'], select: { course_interest: true }, take: 200 });
   const courseChoices = [...new Set([...interests.map((i) => i.course_interest!), ...courses.map((c) => c.name)])].sort();
   const countFor = (s: string | null) => stageCounts.find((c) => c.lead_stage === s)?._count._all ?? 0;
@@ -77,6 +87,26 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <PageHeader title="Enquiry & CRM" actions={canEdit ? <LinkButton href="/enquiries/new" tone="indigo">+ Add Student</LinkButton> : undefined} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="?status=Converted" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 hover:shadow-sm">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Admissions so far</div>
+          <div className="mt-1 text-3xl font-extrabold text-emerald-800">{admitted}</div>
+          <div className="text-xs text-emerald-700">{admittedMonth} this month</div>
+        </Link>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Admissions by lead source</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">{bySource.length ? bySource.sort((a, b) => b._count._all - a._count._all).map((x) => <span key={x.source} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{x.source} · <b>{x._count._all}</b></span>) : <span className="text-xs text-slate-400">None yet</span>}</div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Admissions closed by</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">{byCloser.length ? byCloser.sort((a, b) => b._count._all - a._count._all).map((x) => <span key={x.closed_by_id ?? 0} className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">{(x.closed_by_id && closerNames.get(x.closed_by_id)) || 'Not recorded'} · <b>{x._count._all}</b></span>) : <span className="text-xs text-slate-400">None yet</span>}</div>
+        </div>
+        <div className={`rounded-2xl border p-4 ${dueToday ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Follow-ups due today / overdue</div>
+          <div className="mt-1 text-3xl font-extrabold text-amber-800">{dueToday}</div>
+          <div className="text-xs text-amber-700">Listed in the 7 AM email to the admin</div>
+        </div>
+      </div>
       <Card title="Lead stages — what each colour means" actions={stage ? <Link href={filterHref()} className="text-xs font-semibold text-indigo-600">Show all stages</Link> : undefined}>
         <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {LEAD_STAGES.map((s) => (
@@ -108,7 +138,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
           ]}
         />
       }>
-        <Table head={['Enquiry No', 'Lead', 'Interested in', 'Source / Campaign', 'Received', 'Stage', 'Allotted to', 'Status', 'Call notes', 'Update lead']}>
+        <Table head={['Enquiry No', 'Lead', 'Interested in', 'Lead source', 'Received', 'Stage', 'Allotted to', 'Status / Follow-up', 'Admission', 'Discount', 'Call notes', 'Update lead']}>
           {enquiries.map((e) => (
             <tr key={e.id}>
               <Td className="font-mono text-xs">{e.enquiry_no}</Td>
@@ -125,8 +155,19 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
               </Td>
               <Td>
                 <Badge>{e.status}</Badge>
-                {e.closed_at && <div className="mt-1 whitespace-nowrap text-[11px] text-slate-500">Closed by {e.closedBy?.name ?? '—'}<br />{fmtDate(e.closed_at)}</div>}
+                {e.status === 'Lost' && e.closed_at && <div className="mt-1 whitespace-nowrap text-[11px] text-slate-500">Closed by {e.closedBy?.name ?? '—'}</div>}
+                {e.next_followup_date && ['New', 'Follow-up'].includes(e.status) && (
+                  <div className={`mt-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${e.next_followup_date < now ? 'bg-rose-100 text-rose-700' : 'bg-amber-50 text-amber-800'}`}>
+                    {e.next_followup_date < now ? 'Overdue · ' : 'Call · '}{fmtFollowup(e.next_followup_date)}
+                  </div>
+                )}
               </Td>
+              <Td className="text-xs">
+                {e.status === 'Converted'
+                  ? <div><div className="font-semibold text-emerald-700">Admitted{e.closed_at ? ` · ${fmtDate(e.closed_at)}` : ''}</div><div className="text-[11px] text-slate-500">Closed by {e.closedBy?.name ?? '—'}</div></div>
+                  : <span className="text-slate-400">—</span>}
+              </Td>
+              <Td className="text-xs">{e.discount ? <span className="rounded bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700">{e.discount}</span> : <span className="text-slate-400">—</span>}</Td>
               <Td><CallNotes calls={e.enquiryFollowups} remarks={e.notes} /></Td>
               <Td>
                 <ActionForm action={addFollowup} hidden={{ id: e.id }} className="grid min-w-[17rem] grid-cols-2 gap-1" inline>
@@ -142,6 +183,10 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
                     {['New', 'Follow-up', 'Converted', 'Lost'].map((s) => <option key={s}>{s}</option>)}
                   </select>
                   <input name="notes" placeholder="Call note (optional)" className={inputCls + ' py-1 text-xs'} />
+                  <label className="col-span-2 flex items-center gap-1 text-[10px] font-medium text-slate-500">Next call
+                    <input type="datetime-local" name="followup_at" defaultValue={dateToIstInput(e.next_followup_date)} aria-label="Schedule follow-up" className={inputCls + ' py-1 text-xs'} />
+                  </label>
+                  {canEdit && <input name="discount" defaultValue={e.discount ?? ''} placeholder="Discount offered (e.g. ₹10,000 off)" aria-label="Discount offered" className={inputCls + ' col-span-2 py-1 text-xs'} />}
                   {canEdit && <input name="course_interest" list="course-choices" defaultValue={e.course_interest ?? ''} placeholder="Interested in (course)" aria-label="Interested in" className={inputCls + ' col-span-2 py-1 text-xs'} />}
                   <div className="col-span-2"><SubmitButton tone="slate">Save</SubmitButton></div>
                 </ActionForm>
