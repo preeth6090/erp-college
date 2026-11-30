@@ -1156,6 +1156,9 @@ model TransportVehicle {
   driver_license    String?
   insurance_expiry  DateTime?
   fitness_expiry    DateTime?
+  rc_expiry         DateTime?
+  puc_expiry        DateTime?
+  road_tax_expiry   DateTime?
   gps_device_id     String?
   tracking_url      String?
   last_fuel_liters  Float     @default(0)
@@ -1164,6 +1167,8 @@ model TransportVehicle {
   updated_at        DateTime  @updatedAt
 
   transportRoutes TransportRoute[]
+  documents       VehicleDocument[]
+  services        VehicleService[]
 
   @@map("transport_vehicles")
 }
@@ -1573,4 +1578,48 @@ model LeadCampaign {
   updated_at      DateTime  @updatedAt
 
   @@map("lead_campaigns")
+}
+
+/// A vehicle certificate (RC, insurance, PUC, FC, road tax, permit…) with its number, expiry and scanned copy.
+model VehicleDocument {
+  id             Int       @id @default(autoincrement())
+  vehicle_id     Int
+  doc_type       String
+  doc_number     String?
+  expiry         DateTime?
+  file_url       String?
+  verified       Boolean   @default(false)
+  verified_by_id Int?
+  verified_at    DateTime?
+  notes          String?
+  created_by_id  Int?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  vehicle TransportVehicle @relation(fields: [vehicle_id], references: [id], onDelete: Cascade)
+
+  @@index([vehicle_id, doc_type])
+  @@map("vehicle_documents")
+}
+
+/// One service / repair visit for a vehicle.
+model VehicleService {
+  id            Int       @id @default(autoincrement())
+  vehicle_id    Int
+  service_date  DateTime
+  service_type  String    @default("Regular service")
+  odometer_km   Int?
+  garage        String?
+  cost          Float?
+  description   String?
+  next_due_date DateTime?
+  bill_url      String?
+  created_by_id Int?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  vehicle TransportVehicle @relation(fields: [vehicle_id], references: [id], onDelete: Cascade)
+
+  @@index([vehicle_id, service_date])
+  @@map("vehicle_services")
 }

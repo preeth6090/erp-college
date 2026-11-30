@@ -4,7 +4,9 @@ import { updateTag } from 'next/cache';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { run, audit, UserError, type ActionState } from '@/lib/action';
-import { parse, str, optStr, optDate, oneOf, int, optInt, num } from '@/lib/validators';
+import { parse, str, optStr, optDate, date, oneOf, int, optInt, num } from '@/lib/validators';
+import { saveUpload } from '@/lib/upload';
+import { DOC_KEYS, DOC_TYPES, SERVICE_TYPES, docLabel } from '@/lib/vehicleDocs';
 
 const G = { module: 'transport' } as const;
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
@@ -14,7 +16,7 @@ const link = () => z.preprocess(blank, z.string().trim().max(1000).url('must be 
 const vehicleShape = {
   registration_no: str(40), vehicle_type: oneOf(['Bus', 'Mini Bus', 'Van'] as const), capacity: int(1, 200),
   driver_name: optStr(100), driver_phone: optStr(20), driver_license: optStr(40), gps_device_id: optStr(60),
-  tracking_url: link(), insurance_expiry: optDate(), fitness_expiry: optDate(),
+  tracking_url: link(), insurance_expiry: optDate(), fitness_expiry: optDate(), rc_expiry: optDate(), puc_expiry: optDate(), road_tax_expiry: optDate(),
 };
 
 export async function addVehicle(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -84,5 +86,70 @@ export async function saveFleetLink(_p: ActionState, fd: FormData): Promise<Acti
     updateTag('transport');
     await audit(actor, 'FLEET_LINK_SAVED', 'Transport', 'Updated OneLap fleet link');
     return d.fleet_url ? 'Fleet map link saved.' : 'Fleet map link removed.';
+  });
+}
+
+// ── Vehicle documents & service history ───────────────────────────────────────
+
+/** Keeps the vehicle's expiry column for a document type equal to its newest document of that type. */
+async function syncExpiry(vehicleId: number, docType: string) {
+  const field = DOC_TYPES.find((d) => d.key === docType)?.field;
+  if (!field) return;
+  const latest = await db.vehicleDocument.findFirst({ where: { vehicle_id: vehicleId, doc_type: docType, expiry: { not: null } }, orderBy: { expiry: 'desc' }, select: { expiry: true } });
+  await db.transportVehicle.update({ where: { id: vehicleId }, data: { [field]: latest?.expiry ?? null } });
+}
+
+export async function uploadVehicleDocument(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(G, async (actor) => {
+    const d = parse(z.object({ vehicle_id: int(1), doc_type: z.enum(DOC_KEYS), doc_number: optStr(80), expiry: optDate(), notes: optStr(500) }), fd);
+    let file_url: string | null = null;
+    try { file_url = await saveUpload(fd.get('file'), 'vehicle-docs', 4 * 1024 * 1024); } catch (e) { throw new UserError((e as Error).message); }
+    const v = await db.transportVehicle.findUniqueOrThrow({ where: { id: d.vehicle_id }, select: { registration_no: true } });
+    await db.vehicleDocument.create({ data: { ...d, file_url, created_by_id: actor.id } });
+    await syncExpiry(d.vehicle_id, d.doc_type);
+    await audit(actor, 'VEHICLE_DOC_ADDED', 'Transport', `${d.doc_type} for ${v.registration_no}`);
+    return `${docLabel(d.doc_type)} saved for ${v.registration_no}.`;
+  });
+}
+
+export async function setDocumentVerified(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(G, async (actor) => {
+    const d = parse(z.object({ id: int(1), verified: z.enum(['1', '0']) }), fd);
+    const on = d.verified === '1';
+    await db.vehicleDocument.update({ where: { id: d.id }, data: { verified: on, verified_by_id: on ? actor.id : null, verified_at: on ? new Date() : null } });
+    return on ? 'Marked as verified.' : 'Verification removed.';
+  });
+}
+
+export async function deleteVehicleDocument(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(G, async (actor) => {
+    const { id } = parse(z.object({ id: int(1) }), fd);
+    const doc = await db.vehicleDocument.delete({ where: { id } });
+    await syncExpiry(doc.vehicle_id, doc.doc_type);
+    await audit(actor, 'VEHICLE_DOC_REMOVED', 'Transport', `Removed ${doc.doc_type} ${doc.doc_number ?? ''}`);
+    return 'Document removed.';
+  });
+}
+
+export async function logService(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(G, async (actor) => {
+    const d = parse(z.object({
+      vehicle_id: int(1), service_date: date(), service_type: z.enum(SERVICE_TYPES), odometer_km: optInt(0, 5_000_000),
+      garage: optStr(120), cost: z.preprocess(blank, num(0).optional()), description: optStr(2000), next_due_date: optDate(),
+    }), fd);
+    let bill_url: string | null = null;
+    try { bill_url = await saveUpload(fd.get('bill'), 'vehicle-bills', 4 * 1024 * 1024); } catch (e) { throw new UserError((e as Error).message); }
+    const v = await db.transportVehicle.findUniqueOrThrow({ where: { id: d.vehicle_id }, select: { registration_no: true } });
+    await db.vehicleService.create({ data: { ...d, bill_url, created_by_id: actor.id } });
+    await audit(actor, 'VEHICLE_SERVICED', 'Transport', `${d.service_type} for ${v.registration_no}`);
+    return `Service logged for ${v.registration_no}.`;
+  });
+}
+
+export async function deleteService(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(G, async () => {
+    const { id } = parse(z.object({ id: int(1) }), fd);
+    await db.vehicleService.delete({ where: { id } });
+    return 'Service entry removed.';
   });
 }

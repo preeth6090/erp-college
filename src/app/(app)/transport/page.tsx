@@ -7,6 +7,17 @@ import { Progress } from '@/components/dash';
 import { allocateTransport } from '@/actions/facilities';
 import { addRoute, addVehicle, cancelAllocation, deleteVehicle, saveFleetLink, updateRoute, updateVehicle } from '@/actions/transport';
 import { fmtDate, toInputDate } from '@/lib/format';
+import Link from 'next/link';
+import { VehiclesTab } from './VehiclesTab';
+import { DocumentsTab } from './DocumentsTab';
+import { ServiceTab } from './ServiceTab';
+
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'vehicles', label: 'Vehicles' },
+  { key: 'documents', label: 'Documents' },
+  { key: 'service', label: 'Service History' },
+] as const;
 
 export const metadata = { title: 'Transport & Live Tracking' };
 export const dynamic = 'force-dynamic';
@@ -21,8 +32,33 @@ function Expiry({ label, date }: { label: string; date: Date | null }) {
   return <span className="inline-flex items-center gap-1">{label}: <Badge tone={tone}>{days < 0 ? `expired ${fmtDate(date)}` : fmtDate(date)}</Badge></span>;
 }
 
-export default async function Transport() {
+type Search = { tab?: string; type?: string; status?: string; vehicle?: string };
+
+export default async function Transport({ searchParams }: { searchParams: Promise<Search> }) {
   await requireModule('transport');
+  const sp = await searchParams;
+  const tab = TABS.some((t) => t.key === sp.tab) ? sp.tab! : 'overview';
+  const tabBar = (
+    <nav className="-mt-1 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Transport sections">
+      {TABS.map((t) => (
+        <Link key={t.key} href={t.key === 'overview' ? '/transport' : `?tab=${t.key}`} aria-current={tab === t.key ? 'page' : undefined}
+          className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition ${tab === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+  if (tab !== 'overview') {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Transport & Live Tracking" subtitle="Vehicle papers, service history and routes" />
+        {tabBar}
+        {tab === 'vehicles' && <VehiclesTab />}
+        {tab === 'documents' && <DocumentsTab type={sp.type} status={sp.status} vehicle={sp.vehicle} />}
+        {tab === 'service' && <ServiceTab vehicle={sp.vehicle} />}
+      </div>
+    );
+  }
   const [vehicles, routes, allocations, students, fleet] = await Promise.all([
     db.transportVehicle.findMany({ include: { transportRoutes: { include: { _count: { select: { transportAllocations: { where: { status: 'Active' } } } } } } }, orderBy: { registration_no: 'asc' } }),
     db.transportRoute.findMany({ include: { transportVehicle: true }, orderBy: { route_name: 'asc' } }),
@@ -41,6 +77,8 @@ export default async function Transport() {
         subtitle="Vehicles, routes and students — with a live map link for every bus"
         actions={fleetUrl ? <a href={fleetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"><Navigation className="h-4 w-4" />Open OneLap live map<ExternalLink className="h-3.5 w-3.5" /></a> : undefined}
       />
+
+      {tabBar}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {([[Bus, 'Vehicles', vehicles.length], [RouteIcon, 'Routes', routes.length], [Users, 'Students on transport', allocations.length], [MapPin, 'Vehicles with live link', `${linked} / ${vehicles.length}`]] as const).map(([Icon, label, value]) => (
@@ -180,7 +218,7 @@ export default async function Transport() {
   );
 }
 
-type V = { registration_no: string; vehicle_type: string; capacity: number; driver_name: string; driver_phone: string; driver_license: string | null; gps_device_id: string | null; tracking_url: string | null; insurance_expiry: Date | null; fitness_expiry: Date | null };
+type V = { registration_no: string; vehicle_type: string; capacity: number; driver_name: string; driver_phone: string; driver_license: string | null; gps_device_id: string | null; tracking_url: string | null; insurance_expiry: Date | null; rc_expiry?: Date | null; puc_expiry?: Date | null; road_tax_expiry?: Date | null; fitness_expiry: Date | null };
 function VehicleFields({ v }: { v?: V }) {
   return (
     <>
@@ -193,7 +231,10 @@ function VehicleFields({ v }: { v?: V }) {
         <Input label="Driver licence no." name="driver_license" defaultValue={v?.driver_license ?? ''} />
         <Input label="GPS device ID" name="gps_device_id" defaultValue={v?.gps_device_id ?? ''} />
         <Input label="Insurance valid until" name="insurance_expiry" type="date" defaultValue={toInputDate(v?.insurance_expiry)} />
-        <Input label="Fitness valid until" name="fitness_expiry" type="date" defaultValue={toInputDate(v?.fitness_expiry)} />
+        <Input label="Fitness (FC) valid until" name="fitness_expiry" type="date" defaultValue={toInputDate(v?.fitness_expiry)} />
+        <Input label="RC valid until" name="rc_expiry" type="date" defaultValue={toInputDate(v?.rc_expiry)} />
+        <Input label="PUC valid until" name="puc_expiry" type="date" defaultValue={toInputDate(v?.puc_expiry)} />
+        <Input label="Road tax valid until" name="road_tax_expiry" type="date" defaultValue={toInputDate(v?.road_tax_expiry)} />
       </FormGrid>
       <Input label="OneLap live-tracking link" name="tracking_url" type="url" defaultValue={v?.tracking_url ?? ''} placeholder="https://… (paste the link OneLap gives you for this vehicle)" />
     </>
