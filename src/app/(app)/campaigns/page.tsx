@@ -22,7 +22,7 @@ export default async function Campaigns() {
       <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
         <b>Email</b> campaigns are sent straight away. <b>WhatsApp</b> and <b>SMS</b> open a send list: each lead with the message ready — tap to open WhatsApp/SMS on your phone or computer and press send, then mark them done.
         Fully automatic bulk WhatsApp needs a WhatsApp Business API provider (Interakt, AiSensy, Gupshup…) — it can be connected later.
-        DND and Not Interested leads are never included.
+        DND, Not Interested and Fake / Junk leads are never included.
       </div>
 
       {campaigns.length === 0 && (

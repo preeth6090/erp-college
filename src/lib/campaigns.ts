@@ -5,7 +5,7 @@ import { NO_CONTACT_STAGES } from './leadStages';
 export const CHANNELS = ['WhatsApp', 'SMS', 'Email'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-/** Which leads a campaign reaches. DND and Not Interested are never included, whatever the campaign says. */
+/** Which leads a campaign reaches. DND, Not Interested and Fake / Junk are never included, whatever the campaign says. */
 export function audienceWhere(c: Pick<LeadCampaign, 'stages' | 'course_contains' | 'channel'>): Prisma.AdmissionEnquiryWhereInput {
   const picked = c.stages.split(',').map((s) => s.trim()).filter(Boolean);
   const named = picked.filter((s) => s !== 'none' && !NO_CONTACT_STAGES.includes(s as never));

@@ -36,17 +36,25 @@ export const LEAD_STAGES = [
     chip: 'bg-zinc-900 text-white border-zinc-900',
     card: 'border-zinc-300 bg-zinc-100',
   },
+  {
+    key: 'Fake / Junk',
+    meaning: 'Fake, test or prank enquiry, wrong or invalid number, or a duplicate of another lead. Closed as Lost; never messaged.',
+    chip: 'bg-stone-600 text-white border-stone-600',
+    card: 'border-stone-300 bg-stone-100',
+  },
 ] as const;
 
 export type LeadStage = (typeof LEAD_STAGES)[number]['key'];
 export const LEAD_STAGE_KEYS = LEAD_STAGES.map((s) => s.key) as unknown as [LeadStage, ...LeadStage[]];
 /** Stages that must never receive bulk WhatsApp/SMS/Email. */
-export const NO_CONTACT_STAGES: LeadStage[] = ['DND', 'Not Interested'];
+export const NO_CONTACT_STAGES: LeadStage[] = ['DND', 'Not Interested', 'Fake / Junk'];
+/** Stages that close the lead as Lost when set. */
+export const JUNK_STAGE: LeadStage = 'Fake / Junk';
 export const CLOSED_STATUSES = ['Converted', 'Lost'];
 
 /** Thin coloured edge on each lead card. */
 export function stageBar(stage: string | null | undefined) {
-  return ({ Hot: 'bg-rose-600', Warm: 'bg-orange-500', Cold: 'bg-sky-600', RNR: 'bg-violet-600', 'Not Interested': 'bg-slate-400', DND: 'bg-zinc-900' } as Record<string, string>)[stage ?? ''] ?? 'bg-slate-200';
+  return ({ Hot: 'bg-rose-600', Warm: 'bg-orange-500', Cold: 'bg-sky-600', RNR: 'bg-violet-600', 'Not Interested': 'bg-slate-400', DND: 'bg-zinc-900', 'Fake / Junk': 'bg-stone-500' } as Record<string, string>)[stage ?? ''] ?? 'bg-slate-200';
 }
 
 export function stageChip(stage: string | null | undefined) {

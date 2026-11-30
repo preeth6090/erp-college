@@ -11,7 +11,7 @@ import { saveUpload } from '@/lib/upload';
 import { assertStudentCapacity } from '@/lib/license';
 import { todayDate, addDays } from '@/lib/format';
 import { Prisma } from '@prisma/client';
-import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES, istInputToDate, fmtFollowup } from '@/lib/leadStages';
+import { LEAD_STAGE_KEYS, NO_CONTACT_STAGES, CLOSED_STATUSES, JUNK_STAGE, istInputToDate, fmtFollowup } from '@/lib/leadStages';
 import { assignableUsers } from '@/lib/leadAssignees';
 import { can } from '@/lib/auth';
 
@@ -200,6 +200,12 @@ export async function addFollowup(_p: ActionState, fd: FormData): Promise<Action
       const name = assignee ? (await db.user.findUnique({ where: { id: assignee }, select: { name: true } }))?.name : null;
       Object.assign(data, { counsellor_id: assignee, assigned_by_id: assignee ? user.id : null, assigned_at: assignee ? new Date() : null });
       changes.push(assignee ? `Allotted to ${name}${enq.counsellor ? ` (was ${enq.counsellor.name})` : ''}` : 'Unassigned');
+    }
+    // a junk lead is closed as Lost straight away
+    if (stage === JUNK_STAGE && !CLOSED_STATUSES.includes(d.status)) {
+      d.status = 'Lost';
+      data.status = 'Lost';
+      data.lost_reason = enq.lost_reason ?? 'Fake / junk lead';
     }
     const wasClosed = CLOSED_STATUSES.includes(enq.status);
     const nowClosed = CLOSED_STATUSES.includes(d.status);

@@ -117,7 +117,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <Card title="Lead stages — what each colour means" actions={stage ? <Link href={filterHref()} className="text-xs font-semibold text-indigo-600">Show all stages</Link> : undefined}>
-        <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           {LEAD_STAGES.map((s) => (
             <Link key={s.key} href={filterHref(s.key)} className={`rounded-xl border p-3 transition hover:shadow-sm ${s.card} ${stage === s.key ? 'ring-2 ring-slate-800' : ''}`}>
               <div className="flex items-center justify-between gap-2">

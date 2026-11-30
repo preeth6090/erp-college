@@ -31,7 +31,7 @@ export function CampaignForm({ c }: { c: C }) {
             </label>
           ))}
         </div>
-        <p className="mt-1 text-[11px] text-slate-500">DND and Not Interested leads are never included. Only open leads (New / Follow-up) are sent to.</p>
+        <p className="mt-1 text-[11px] text-slate-500">DND, Not Interested and Fake / Junk leads are never included. Only open leads (New / Follow-up) are sent to.</p>
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-medium text-slate-700">Only leads interested in (optional)
