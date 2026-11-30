@@ -1,3 +1,8 @@
 {
-  "crons": [{ "path": "/api/cron/daily-digest", "schedule": "30 1 * * *" }]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/schedules/daily-digest/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "daily-digest", "retryAfterSeconds": 300 }]
+    }
+  }
 }

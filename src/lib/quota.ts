@@ -7,7 +7,7 @@ import { UserError } from './errors';
 /** What each allowance covers, and the notification-log channel its messages are recorded under. */
 export const BUCKETS: Record<LimitKey, { label: string; short: string; channel: string }> = {
   email_campaign: { label: 'Campaign emails', short: 'Campaign', channel: 'Email' },
-  email_alert: { label: 'Alert emails (morning digest)', short: 'Alerts', channel: 'Email (alert)' },
+  email_alert: { label: 'Alert emails (daily digest)', short: 'Alerts', channel: 'Email (alert)' },
   email_account: { label: 'Password / account emails', short: 'Account mail', channel: 'Email (account)' },
   whatsapp: { label: 'WhatsApp messages', short: 'WhatsApp', channel: 'WhatsApp' },
 };

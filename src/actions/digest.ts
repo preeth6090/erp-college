@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { run, audit, UserError, type ActionState } from '@/lib/action';
 import { buildDigest, logAlertEmails, sendViaResend, setDigestSetting } from '@/lib/digest';
 import { allowance, quotaChanged } from '@/lib/quota';
+import { DEFAULT_DIGEST_TIME, isTime, syncDigestSchedule } from '@/lib/digestSchedule';
 
 const G = { module: 'enquiries' } as const;
 
@@ -13,10 +14,15 @@ export async function saveDigest(_p: ActionState, fd: FormData): Promise<ActionS
     const bad = emails.filter((e) => !z.string().email().safeParse(e).success);
     if (bad.length) throw new UserError(`Not a valid email: ${bad[0]}`);
     if (emails.length > 20) throw new UserError('Up to 20 recipients.');
+    const time = String(fd.get('time') ?? DEFAULT_DIGEST_TIME);
+    if (!isTime(time)) throw new UserError('Pick a valid time.');
+    const enabled = fd.get('enabled') === 'on';
     await setDigestSetting('recipients', emails.join(','));
-    await setDigestSetting('enabled', fd.get('enabled') === 'on' ? '1' : '0');
-    await audit(actor, 'DIGEST_SAVED', 'Enquiries', 'Updated morning digest settings');
-    return 'Morning digest settings saved.';
+    await setDigestSetting('enabled', enabled ? '1' : '0');
+    await setDigestSetting('time', time);
+    const note = await syncDigestSchedule(time, enabled);
+    await audit(actor, 'DIGEST_SAVED', 'Enquiries', `Morning digest ${enabled ? `on at ${time}` : 'off'}`);
+    return note ?? (enabled ? `Saved. The digest will go out daily at ${time} (India time).` : 'Saved. The daily digest is switched off.');
   });
 }
 

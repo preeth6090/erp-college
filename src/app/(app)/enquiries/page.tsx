@@ -113,7 +113,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
         <div className={`rounded-2xl border p-4 ${dueToday ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Follow-ups due today / overdue</div>
           <div className="mt-1 text-3xl font-extrabold text-amber-800">{dueToday}</div>
-          <div className="text-xs text-amber-700">Listed in the 7 AM email to the admin</div>
+          <div className="text-xs text-amber-700">Listed in the daily digest email</div>
         </div>
       </div>
       <Card title="Lead stages — what each colour means" actions={stage ? <Link href={filterHref()} className="text-xs font-semibold text-indigo-600">Show all stages</Link> : undefined}>

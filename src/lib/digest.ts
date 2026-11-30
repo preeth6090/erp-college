@@ -9,11 +9,11 @@ import { allowance } from './quota';
  * The morning digest: ONE email listing everything new in Enquiry & CRM since the last one
  * (website leads first) plus follow-ups due. Sent through Resend.
  */
-const K = { enabled: 'digest.enabled', recipients: 'digest.recipients', last: 'digest.last_sent' };
+const K = { enabled: 'digest.enabled', recipients: 'digest.recipients', last: 'digest.last_sent', time: 'digest.time' };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const ist = (d: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...opts }).format(d);
 
-export type DigestConfig = { enabled: boolean; recipients: string[]; last_sent: Date | null };
+export type DigestConfig = { enabled: boolean; recipients: string[]; last_sent: Date | null; time: string };
 
 export async function getDigestConfig(): Promise<DigestConfig> {
   const rows = await db.systemSetting.findMany({ where: { key: { in: Object.values(K) } } });
@@ -23,10 +23,11 @@ export async function getDigestConfig(): Promise<DigestConfig> {
     enabled: m[K.enabled] === '1',
     recipients: (m[K.recipients] ?? '').split(/[,\s;]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)),
     last_sent: last && !isNaN(last.getTime()) ? last : null,
+    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(m[K.time] ?? '') ? m[K.time] : '07:00',
   };
 }
 
-export async function setDigestSetting(key: 'enabled' | 'recipients' | 'last', value: string) {
+export async function setDigestSetting(key: 'enabled' | 'recipients' | 'last' | 'time', value: string) {
   await db.systemSetting.upsert({ where: { key: K[key] }, update: { value }, create: { key: K[key], group_name: 'digest', value } });
 }
 
@@ -83,9 +84,9 @@ export async function buildDigest(since: Date, now = new Date()) {
   const chips = (items: [string, number][]) => items.length ? items.sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:#f1f5f9;font-size:12px">${esc(k)} · <b>${n}</b></span>`).join('') : '<span style="color:#94a3b8;font-size:12px">None yet</span>';
   const summary = `<div style="margin:14px 0;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0"><div style="font-size:13px;color:#065f46"><b style="font-size:20px">${admitted}</b> admissions so far · <b>${admittedMonth}</b> this month</div><div style="margin-top:6px;font-size:12px;color:#065f46">By lead source: ${chips(bySource.map((x) => [x.source, x._count._all]))}</div><div style="margin-top:4px;font-size:12px;color:#065f46">Closed by: ${chips(byCloser.map((x) => [(x.closed_by_id && closers.get(x.closed_by_id)) || 'Not recorded', x._count._all]))}</div><div style="margin-top:4px;font-size:12px;color:#065f46">Open leads by stage: ${chips(byStage.map((x) => [x.lead_stage ?? 'No stage yet', x._count._all]))}</div></div>`;
   const empty = !leads.length && !due.length ? '<p style="color:#475569">Nothing new since the last digest and no follow-ups due.</p>' : '';
-  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:760px;margin:auto;color:#0f172a"><div style="background:#0f2a5c;color:#fff;padding:18px 20px;border-radius:12px 12px 0 0"><div style="font-size:12px;opacity:.8">Morning digest · ${esc(day)}</div><div style="font-size:19px;font-weight:700">${esc(inst)}</div></div><div style="border:1px solid #e5e7eb;border-top:0;padding:8px 20px 20px;border-radius:0 0 12px 12px"><p style="font-size:15px"><b>${leads.length}</b> new since the last digest · <b>${web.length}</b> from the website · <b>${today.length}</b> follow-ups today${overdue.length ? ` · <b style="color:#be123c">${overdue.length}</b> overdue` : ''}</p>${summary}${empty}${dueRows}${table('New from the website', web)}${table('Other new enquiries', other)}<p style="margin-top:18px;font-size:13px;color:#334155">The attached PDF has the same day as charts, for printing or sharing.</p><p style="margin-top:24px;font-size:12px;color:#94a3b8">Sent by VidyaOS · Timestamp India. Manage recipients under Settings → Leads — morning digest.</p></div></div>`;
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:760px;margin:auto;color:#0f172a"><div style="background:#0f2a5c;color:#fff;padding:18px 20px;border-radius:12px 12px 0 0"><div style="font-size:12px;opacity:.8">Daily digest · ${esc(day)}</div><div style="font-size:19px;font-weight:700">${esc(inst)}</div></div><div style="border:1px solid #e5e7eb;border-top:0;padding:8px 20px 20px;border-radius:0 0 12px 12px"><p style="font-size:15px"><b>${leads.length}</b> new since the last digest · <b>${web.length}</b> from the website · <b>${today.length}</b> follow-ups today${overdue.length ? ` · <b style="color:#be123c">${overdue.length}</b> overdue` : ''}</p>${summary}${empty}${dueRows}${table('New from the website', web)}${table('Other new enquiries', other)}<p style="margin-top:18px;font-size:13px;color:#334155">The attached PDF has the same day as charts, for printing or sharing.</p><p style="margin-top:24px;font-size:12px;color:#94a3b8">Sent by VidyaOS · Timestamp India. Change the time and recipients under Settings → Leads — daily digest email.</p></div></div>`;
   const line = (l: Lead) => `- ${l.student_name} | ${l.phone}${l.email ? ' | ' + l.email : ''} | ${l.course?.code ?? '-'} | ${l.enquiry_no}`;
-  const text = [`${inst} — morning digest, ${day}`, '', `${leads.length} new (${web.length} website), ${due.length} follow-ups due`, '', web.length ? 'WEBSITE\n' + web.map(line).join('\n') + '\n' : '', other.length ? 'OTHER\n' + other.map(line).join('\n') + '\n' : '', `ADMISSIONS SO FAR: ${admitted} (${admittedMonth} this month)\n`, today.length ? "TODAY'S FOLLOW-UPS\n" + today.map((l) => `- ${ist(l.next_followup_date!, { hour: 'numeric', minute: '2-digit' })} | ${l.student_name} | ${l.phone} | tell: ${l.counsellor?.name ?? 'not allotted'}`).join('\n') + '\n' : '', overdue.length ? 'OVERDUE\n' + overdue.map((l) => `- ${ist(l.next_followup_date!, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} | ${l.student_name} | ${l.phone} | ${l.counsellor?.name ?? 'not allotted'}`).join('\n') : ''].filter((s) => s !== '').join('\n');
+  const text = [`${inst} — daily digest, ${day}`, '', `${leads.length} new (${web.length} website), ${due.length} follow-ups due`, '', web.length ? 'WEBSITE\n' + web.map(line).join('\n') + '\n' : '', other.length ? 'OTHER\n' + other.map(line).join('\n') + '\n' : '', `ADMISSIONS SO FAR: ${admitted} (${admittedMonth} this month)\n`, today.length ? "TODAY'S FOLLOW-UPS\n" + today.map((l) => `- ${ist(l.next_followup_date!, { hour: 'numeric', minute: '2-digit' })} | ${l.student_name} | ${l.phone} | tell: ${l.counsellor?.name ?? 'not allotted'}`).join('\n') + '\n' : '', overdue.length ? 'OVERDUE\n' + overdue.map((l) => `- ${ist(l.next_followup_date!, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} | ${l.student_name} | ${l.phone} | ${l.counsellor?.name ?? 'not allotted'}`).join('\n') : ''].filter((s) => s !== '').join('\n');
   const stageColor = (k: string | null) => ({ Hot: '#e11d48', Warm: '#f97316', Cold: '#0284c7', RNR: '#7c3aed', 'Not Interested': '#64748b', DND: '#18181b' } as Record<string, string>)[k ?? ''] ?? '#cbd5e1';
   const days = Array.from({ length: 14 }, (_, i) => new Date(since14.getTime() + i * 86400_000));
   const dayKey = (d: Date) => ist(d, { day: '2-digit', month: '2-digit' });

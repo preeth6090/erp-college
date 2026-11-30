@@ -64,11 +64,17 @@ export default async function Settings() {
       )}
       {leadTools && (
         <div>
-          <Card title="Leads — morning digest email (7:00 AM)">
+          <Card title="Leads — daily digest email">
             <div className="space-y-4 p-4">
               <ActionForm action={saveDigest} reset={false}>
-                <p className="text-xs text-slate-500">Every morning at about 7:00 AM IST one email lists everything new since the last one (website leads first) and the follow-ups due.</p>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={digest.enabled} /> Send the morning digest</label>
+                <p className="text-xs text-slate-500">Once a day, at the time you choose (India time), one email lists everything new since the last one, the day's follow-ups with reminders, and a PDF report. It arrives within about 15 minutes after the time set.</p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={digest.enabled} /> Send the daily digest</label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">at
+                    <input type="time" name="time" required defaultValue={digest.time} step={900} className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-sm" />
+                    <span className="text-xs text-slate-500">India time</span>
+                  </label>
+                </div>
                 <Textarea label="Send to (emails, separated by commas)" name="recipients" defaultValue={digest.recipients.join(', ')} placeholder="admissions@yourcollege.in, principal@yourcollege.in" />
                 <SubmitButton>Save</SubmitButton>
               </ActionForm>
