@@ -19,8 +19,9 @@ function Due({ date, file }: { date: Date | null; file?: string | null }) {
   const s = expiryStatus(date);
   return (
     <div className="leading-tight">
-      <div className={`text-sm font-semibold ${tone[s]}`}>{countdown(date)}</div>
-      <div className="text-[11px] text-slate-400">{fmtDate(date)}</div>
+      {s === 'Valid'
+        ? <div className={`text-sm font-semibold ${tone[s]}`}>{fmtDate(date)}</div>
+        : <><div className={`text-sm font-semibold ${tone[s]}`}>{countdown(date)}</div><div className="text-[11px] text-slate-400">{fmtDate(date)}</div></>}
       {file && <a href={file} target="_blank" rel="noopener noreferrer" className="text-[11px] font-medium text-indigo-600 hover:underline">View</a>}
     </div>
   );
@@ -36,10 +37,10 @@ export async function VehiclesTab() {
     orderBy: { registration_no: 'asc' },
   });
   if (!vehicles.length) return <Card><p className="text-sm text-slate-500">No vehicles yet — add one on the Overview tab.</p></Card>;
-  const due = vehicles.flatMap((v) => COLS.map((c) => expiryStatus(v[c.field]))).filter((s) => s === 'Expired' || s === 'Expiring').length;
+  const due = vehicles.flatMap((v) => COLS.map((c) => expiryStatus(v[c.field]))).filter((s) => s === 'Expired' || s === 'Expiring').length; // yellow within 15 days, red once expired
   return (
     <div className="space-y-3">
-      {due > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"><b>{due}</b> certificate{due === 1 ? '' : 's'} expired or expiring within 30 days. Upload the renewed copy on the <Link href="?tab=documents" className="font-semibold underline">Documents</Link> tab.</div>}
+      {due > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"><b>{due}</b> certificate{due === 1 ? '' : 's'} expired or expiring within 15 days. Upload the renewed copy on the <Link href="?tab=documents" className="font-semibold underline">Documents</Link> tab.</div>}
       <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
         <table className="w-full min-w-[900px] text-left">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -68,7 +69,7 @@ export async function VehiclesTab() {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-400">Green: more than 30 days left · Amber: within 30 days · Red: expired. Dates come from the newest document of each type, or from the vehicle&apos;s own details.</p>
+      <p className="text-[11px] text-slate-400">Green: valid · Yellow: expires within 15 days · Red: expired. Dates come from the newest document of each type, or from the vehicle&apos;s own details.</p>
     </div>
   );
 }

@@ -23,26 +23,29 @@ export function daysUntil(d: Date, now = new Date()) {
   return Math.round((ist(d) - ist(now)) / DAY);
 }
 
-/** "5m 25d left", "12d left", "Today", "Expired 120d ago". */
+/** Yellow window: a paper expiring within this many days is flagged yellow; once expired it turns red. */
+export const ALERT_DAYS = 15;
+
+/** Short label: "Valid" when comfortably in date, "12 days left" / "Today" when close, "Expired 20 days ago" after. */
 export function countdown(d: Date, now = new Date()) {
   const days = daysUntil(d, now);
-  if (days === 0) return 'Today';
-  const abs = Math.abs(days), m = Math.floor(abs / 30.44), r = Math.round(abs - m * 30.44);
-  const y = Math.floor(m / 12), ym = m % 12;
-  const span = y ? `${y}y${ym ? ` ${ym}m` : ''}` : m ? `${m}m${r ? ` ${r}d` : ''}` : `${abs}d`;
-  return days > 0 ? `${span} left` : `Expired ${span} ago`;
+  if (days === 0) return 'Expires today';
+  if (days > ALERT_DAYS) return 'Valid';
+  if (days > 0) return `${days} day${days === 1 ? '' : 's'} left`;
+  const ago = -days;
+  return `Expired ${ago < 60 ? `${ago} day${ago === 1 ? '' : 's'}` : `${Math.round(ago / 30.44)} months`} ago`;
 }
 
 export type ExpiryStatus = 'Valid' | 'Expiring' | 'Expired' | 'No expiry';
 export function expiryStatus(d: Date | null | undefined, now = new Date()): ExpiryStatus {
   if (!d) return 'No expiry';
   const days = daysUntil(d, now);
-  return days < 0 ? 'Expired' : days <= 30 ? 'Expiring' : 'Valid';
+  return days < 0 ? 'Expired' : days <= ALERT_DAYS ? 'Expiring' : 'Valid';
 }
 
 export const expiryTone: Record<ExpiryStatus, string> = {
   Valid: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-  Expiring: 'text-amber-800 bg-amber-50 border-amber-200',
+  Expiring: 'text-amber-800 bg-amber-50 border-amber-300',
   Expired: 'text-rose-700 bg-rose-50 border-rose-200',
   'No expiry': 'text-slate-500 bg-slate-50 border-slate-200',
 };

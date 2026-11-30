@@ -56,7 +56,7 @@ export async function DocumentsTab({ type, status, vehicle }: { type?: string; s
                       <td className="px-3 py-2.5 text-slate-700">{docLabel(d.doc_type)}</td>
                       <td className="px-3 py-2.5 font-mono text-xs text-slate-600">{d.doc_number ?? '—'}</td>
                       <td className="px-3 py-2.5">{d.expiry ? <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${expiryTone[s]}`}>{fmtDate(d.expiry)}</span> : <span className="text-slate-300">—</span>}</td>
-                      <td className="px-3 py-2.5">{d.expiry ? <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${expiryTone[s]}`}>{s === 'Valid' ? 'Valid' : countdown(d.expiry).replace(' left', '').replace(/^(\d)/, 'Expires in $1')}</span> : <span className="text-xs text-slate-400">No expiry</span>}</td>
+                      <td className="px-3 py-2.5">{d.expiry ? <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${expiryTone[s]}`}>{countdown(d.expiry)}</span> : <span className="text-xs text-slate-400">No expiry</span>}</td>
                       <td className="px-3 py-2.5">
                         <ActionForm action={setDocumentVerified} hidden={{ id: d.id, verified: d.verified ? '0' : '1' }} reset={false} inline>
                           <button title={d.verified ? 'Click to remove verification' : 'Checked the original? Click to mark verified'} className={`rounded-md border px-2 py-0.5 text-xs font-medium ${d.verified ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-700'}`}>

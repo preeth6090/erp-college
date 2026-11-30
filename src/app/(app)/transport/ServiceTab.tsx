@@ -75,7 +75,7 @@ export async function ServiceTab({ vehicle }: { vehicle?: string }) {
                     <td className="px-3 py-2.5 text-xs tabular-nums text-slate-600">{s.odometer_km?.toLocaleString('en-IN') ?? '—'}</td>
                     <td className="px-3 py-2.5 text-xs text-slate-600">{s.garage ?? '—'}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-800">{s.cost != null ? inr(s.cost) : '—'}</td>
-                    <td className="px-3 py-2.5">{s.next_due_date ? <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${expiryTone[expiryStatus(s.next_due_date)]}`}>{countdown(s.next_due_date)}</span> : <span className="text-xs text-slate-300">—</span>}</td>
+                    <td className="px-3 py-2.5">{s.next_due_date ? <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${expiryTone[expiryStatus(s.next_due_date)]}`}>{expiryStatus(s.next_due_date) === 'Valid' ? fmtDate(s.next_due_date) : countdown(s.next_due_date).replace('Expired', 'Overdue').replace('Expires today', 'Due today')}</span> : <span className="text-xs text-slate-300">—</span>}</td>
                     <td className="px-3 py-2.5">{s.bill_url ? <a href={s.bill_url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-indigo-600 hover:underline">View</a> : <span className="text-xs text-slate-300">—</span>}</td>
                     <td className="px-3 py-2.5"><ActionForm action={deleteService} hidden={{ id: s.id }} reset={false} inline><button title="Delete entry" className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">✕</button></ActionForm></td>
                   </tr>
