@@ -26,14 +26,12 @@ export function daysUntil(d: Date, now = new Date()) {
 /** Yellow window: a paper expiring within this many days is flagged yellow; once expired it turns red. */
 export const ALERT_DAYS = 15;
 
-/** Short label: "Valid" when comfortably in date, "12 days left" / "Today" when close, "Expired 20 days ago" after. */
+/** Always in days: "142 days left", "Expires today", "Expired 20 days ago". Colour (see expiryTone) shows urgency. */
 export function countdown(d: Date, now = new Date()) {
   const days = daysUntil(d, now);
   if (days === 0) return 'Expires today';
-  if (days > ALERT_DAYS) return 'Valid';
-  if (days > 0) return `${days} day${days === 1 ? '' : 's'} left`;
-  const ago = -days;
-  return `Expired ${ago < 60 ? `${ago} day${ago === 1 ? '' : 's'}` : `${Math.round(ago / 30.44)} months`} ago`;
+  const n = Math.abs(days).toLocaleString('en-IN'), unit = Math.abs(days) === 1 ? 'day' : 'days';
+  return days > 0 ? `${n} ${unit} left` : `Expired ${n} ${unit} ago`;
 }
 
 export type ExpiryStatus = 'Valid' | 'Expiring' | 'Expired' | 'No expiry';

@@ -19,9 +19,8 @@ function Due({ date, file }: { date: Date | null; file?: string | null }) {
   const s = expiryStatus(date);
   return (
     <div className="leading-tight">
-      {s === 'Valid'
-        ? <div className={`text-sm font-semibold ${tone[s]}`}>{fmtDate(date)}</div>
-        : <><div className={`text-sm font-semibold ${tone[s]}`}>{countdown(date)}</div><div className="text-[11px] text-slate-400">{fmtDate(date)}</div></>}
+      <div className={`text-sm font-semibold ${tone[s]}`}>{countdown(date)}</div>
+      <div className="text-[11px] text-slate-400">{fmtDate(date)}</div>
       {file && <a href={file} target="_blank" rel="noopener noreferrer" className="text-[11px] font-medium text-indigo-600 hover:underline">View</a>}
     </div>
   );
@@ -69,7 +68,7 @@ export async function VehiclesTab() {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-400">Green: valid · Yellow: expires within 15 days · Red: expired. Dates come from the newest document of each type, or from the vehicle&apos;s own details.</p>
+      <p className="text-[11px] text-slate-400">Days left to expiry · Green: valid · Yellow: 15 days or less · Red: expired. Dates come from the newest document of each type, or from the vehicle&apos;s own details.</p>
     </div>
   );
 }
