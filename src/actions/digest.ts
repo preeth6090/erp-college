@@ -25,7 +25,7 @@ export async function sendTestDigest(_p: ActionState, _fd?: FormData): Promise<A
     if (!actor.email) throw new UserError('Your account has no email address.');
     if (!process.env.RESEND_API_KEY) throw new UserError('Email sending is not set up on the server yet (RESEND_API_KEY).');
     const d = await buildDigest(new Date(Date.now() - 24 * 3600_000));
-    try { await sendViaResend([actor.email], `[Test] ${d.subject}`, d.html, d.text); } catch { throw new UserError('The email service rejected the message. Check the sending domain and API key.'); }
+    try { await sendViaResend([actor.email], `[Test] ${d.subject}`, d.html, d.text, [{ filename: d.pdfName, content: d.pdf }]); } catch { throw new UserError('The email service rejected the message. Check the sending domain and API key.'); }
     return `Test digest sent to ${actor.email}.`;
   });
 }
