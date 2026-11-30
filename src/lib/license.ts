@@ -14,13 +14,14 @@ export type License = {
   type: string;
   institution_name: string;
   apply_url: string; // the institution's own online admission form (blank = use the built-in /apply)
+  modules_off: string[]; // granted modules the institution's admin has switched off (Settings → Modules)
 };
 
 const K = (k: string) => `license.${k}`;
 
 export const getLicense = unstable_cache(
   async (): Promise<License> => {
-    const rows = await db.systemSetting.findMany({ where: { OR: [{ key: { startsWith: 'license.' } }, { key: 'institution_name' }, { key: 'apply_url' }] } });
+    const rows = await db.systemSetting.findMany({ where: { OR: [{ key: { startsWith: 'license.' } }, { key: 'institution_name' }, { key: 'apply_url' }, { key: 'admin.modules_off' }] } });
     const m = Object.fromEntries(rows.map((r) => [r.key, r.value ?? '']));
     const num = (v?: string) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
     return {
@@ -32,6 +33,7 @@ export const getLicense = unstable_cache(
       type: m[K('type')] || 'college',
       institution_name: m['institution_name'] || '',
       apply_url: m['apply_url'] || '',
+      modules_off: (m['admin.modules_off'] || '').split(',').filter((x) => MODULE_KEYS.includes(x as never)),
     };
   },
   ['license'],

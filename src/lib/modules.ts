@@ -33,6 +33,8 @@ export const MODULES = [
 ] as const;
 
 export type ModuleKey = (typeof MODULES)[number]['key'];
+/** Admin pages an institution's admin can never switch off (Settings → Modules), so nobody gets locked out. */
+export const ALWAYS_ON: string[] = ['settings', 'team', 'access'];
 export const MODULE_KEYS = MODULES.map((m) => m.key) as ModuleKey[];
 export const GROUPS = [...new Set(MODULES.map((m) => m.group))];
 export const permSlug = (k: string, l: Level) => `${k}:${l}`;

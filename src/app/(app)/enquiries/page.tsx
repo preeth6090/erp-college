@@ -1,11 +1,10 @@
 import { db } from '@/lib/db';
 import { can, requireModule } from '@/lib/auth';
 import { ActionForm, SubmitButton } from '@/components/forms';
-import { Badge, Card, FormGrid, Input, PageHeader, Select, Table, Td, Textarea, inputCls } from '@/components/ui';
+import { Badge, Card, LinkButton, PageHeader, Table, Td, inputCls } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
-import { getDigestConfig } from '@/lib/digest';
-import { saveDigest, sendTestDigest } from '@/actions/digest';
-import { addFollowup, bulkNotifyEnquiries, storeEnquiry } from '@/actions/admissions';
+import { addFollowup } from '@/actions/admissions';
+import { LeadFilters } from '@/components/LeadFilters';
 import Link from 'next/link';
 import type { Prisma } from '@prisma/client';
 import { LEAD_STAGES, stageChip } from '@/lib/leadStages';
@@ -42,7 +41,6 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
   const canEdit = can(me, 'enquiries', 'edit'); // false for telecallers: lead list + stage/status/notes only
   const params = await searchParams;
   const { q, source, status, stage, bde, course, from, to } = params;
-  const digest = await getDigestConfig();
   const fromDate = dayStart(from);
   const toDate = dayStart(to) && new Date(dayStart(to)!.getTime() + 86400000);
   const where: Prisma.AdmissionEnquiryWhereInput = {
@@ -54,7 +52,6 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
     ...(fromDate || toDate ? { created_at: { ...(fromDate ? { gte: fromDate } : {}), ...(toDate ? { lt: toDate } : {}) } } : {}),
     ...(q?.trim() ? { AND: searchWhere(q.trim()) } : {}),
   };
-  const filtered = Object.values(params).some(Boolean);
   const [enquiries, courses, counsellors, stageCounts] = await Promise.all([
     db.admissionEnquiry.findMany({
       where,
@@ -79,7 +76,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
   };
   return (
     <div className="space-y-4">
-      <PageHeader title="Enquiry & Admission CRM" />
+      <PageHeader title="Enquiry & CRM" actions={canEdit ? <LinkButton href="/enquiries/new" tone="indigo">+ Add Student</LinkButton> : undefined} />
       <Card title="Lead stages — what each colour means" actions={stage ? <Link href={filterHref()} className="text-xs font-semibold text-indigo-600">Show all stages</Link> : undefined}>
         <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {LEAD_STAGES.map((s) => (
@@ -97,67 +94,25 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
           {' '}— new website leads start here; the BDE sets the stage after the first call. Status (New → Follow-up → Converted / Lost) tracks where the admission stands, and closing a lead records who closed it.
         </p>
       </Card>
-      {canEdit && (<>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Register Student Enquiry (Walk-in / Phone / Online)" className="lg:col-span-2">
-          <ActionForm action={storeEnquiry}>
-            <FormGrid>
-              <Input label="Student Name *" name="student_name" required />
-              <Input label="Mobile Number *" name="phone" required />
-              <Input label="Email" name="email" type="email" />
-              <Select label="Source" name="source" options={['Walk-in', 'Telephone', 'Online', 'Campaign', 'Referral', 'Website']} />
-              <Input label="Interested in (course) *" name="course_interest" list="course-choices" required placeholder="e.g. Science (PCMB)" />
-              <Select label="Link to course" name="course_id" placeholder="Optional" options={courses.map((c) => ({ value: c.id, label: c.code }))} />
-              <Select label="Allot to BDE" name="counsellor_id" placeholder="Not allotted yet" options={bdeOptions} />
-              <Select label="Lead Stage" name="lead_stage" placeholder="Not set" options={LEAD_STAGES.map((s) => s.key)} />
-              <Input label="Campaign Name" name="campaign_name" />
-              <Input label="Next Follow-up" name="next_followup_date" type="date" />
-            </FormGrid>
-            <SubmitButton>Add Enquiry</SubmitButton>
-          </ActionForm>
-        </Card>
-        <Card title="Bulk Communication">
-          <ActionForm action={bulkNotifyEnquiries}>
-            <Select label="Channel" name="channel" options={['WhatsApp', 'SMS', 'Email']} />
-            <Textarea label="Message" name="message" required placeholder="Message to all active leads..." />
-            <SubmitButton tone="emerald">Send Bulk Campaign</SubmitButton>
-          </ActionForm>
-        </Card>
-      </div>
-      <Card title="Morning digest — one email at 7:00 AM">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <ActionForm action={saveDigest} reset={false}>
-            <p className="text-xs text-slate-500">Every morning at about 7:00 AM IST one email lists everything new since the last one (website leads first) and the follow-ups due.</p>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={digest.enabled} /> Send the morning digest</label>
-            <Textarea label="Send to (emails, separated by commas)" name="recipients" defaultValue={digest.recipients.join(', ')} placeholder="admissions@yourcollege.in, principal@yourcollege.in" />
-            <SubmitButton>Save</SubmitButton>
-          </ActionForm>
-          <ActionForm action={sendTestDigest} reset={false}>
-            <p className="text-xs text-slate-500">{digest.last_sent ? `Last sent ${fmtDate(digest.last_sent)}.` : 'Not sent yet.'} A test sends the last 24 hours to your own email only.</p>
-            <SubmitButton tone="slate">Send me a test now</SubmitButton>
-          </ActionForm>
-        </div>
-      </Card>
-      </>)}
       <Card title={`Enquiries (${enquiries.length}${enquiries.length === 500 ? '+' : ''})`} actions={
-        <form method="GET" className="flex flex-wrap items-center gap-2">
-          <input type="search" name="q" defaultValue={q ?? ''} placeholder="Search name, phone, email, enquiry no, BDE, notes…" className={inputCls + ' w-72 py-1 text-xs'} />
-          <select name="course" defaultValue={course ?? ''} className={inputCls + ' w-auto max-w-[14rem] py-1 text-xs'}><option value="">Any course interest</option>{courseChoices.map((c) => <option key={c}>{c}</option>)}</select>
-          <label className="flex items-center gap-1 text-[11px] text-slate-500">From <input type="date" name="from" defaultValue={from ?? ''} className={inputCls + ' w-auto py-1 text-xs'} /></label>
-          <label className="flex items-center gap-1 text-[11px] text-slate-500">To <input type="date" name="to" defaultValue={to ?? ''} className={inputCls + ' w-auto py-1 text-xs'} /></label>
-          <select name="source" defaultValue={source ?? ''} className={inputCls + ' w-auto py-1 text-xs'}><option value="">All sources</option>{['Website', 'Walk-in', 'Telephone', 'Online', 'Campaign', 'Referral'].map((s) => <option key={s}>{s}</option>)}</select>
-          <select name="status" defaultValue={status ?? ''} className={inputCls + ' w-auto py-1 text-xs'}><option value="">Any status</option>{['New', 'Follow-up', 'Converted', 'Lost'].map((s) => <option key={s}>{s}</option>)}</select>
-          <select name="stage" defaultValue={stage ?? ''} className={inputCls + ' w-auto py-1 text-xs'}><option value="">Any stage</option>{LEAD_STAGES.map((s) => <option key={s.key}>{s.key}</option>)}<option value="none">No stage yet</option></select>
-          <select name="bde" defaultValue={bde ?? ''} className={inputCls + ' w-auto py-1 text-xs'}><option value="">Anyone</option><option value="me">Allotted to me</option><option value="none">Not allotted</option>{bdeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          <button className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">Search</button>
-          {filtered && <Link href="?" className="text-xs font-semibold text-indigo-600">Clear</Link>}
-        </form>
+        <LeadFilters
+          placeholder="Search name, phone, course, BDE, notes…"
+          fields={[
+            { key: 'stage', label: 'Stage', options: [...LEAD_STAGES.map((x) => ({ value: x.key, label: x.key })), { value: 'none', label: 'No stage yet' }] },
+            { key: 'bde', label: 'Allotted to', options: [{ value: 'me', label: 'Me' }, { value: 'none', label: 'Not allotted' }, ...bdeOptions.map((o) => ({ value: String(o.value), label: o.label }))] },
+            { key: 'status', label: 'Status', options: ['New', 'Follow-up', 'Converted', 'Lost'].map((x) => ({ value: x, label: x })) },
+            { key: 'course', label: 'Interested in', options: courseChoices.map((x) => ({ value: x, label: x })) },
+            { key: 'source', label: 'Source', options: ['Website', 'Walk-in', 'Telephone', 'Online', 'Campaign', 'Referral'].map((x) => ({ value: x, label: x })) },
+            { key: 'from', label: 'Received from', type: 'date' },
+            { key: 'to', label: 'Received to', type: 'date' },
+          ]}
+        />
       }>
         <Table head={['Enquiry No', 'Lead', 'Interested in', 'Source / Campaign', 'Received', 'Stage', 'Allotted to', 'Status', 'Call notes', 'Update lead']}>
           {enquiries.map((e) => (
             <tr key={e.id}>
               <Td className="font-mono text-xs">{e.enquiry_no}</Td>
-              <Td><div className="font-medium">{e.student_name}</div><div className="text-xs text-slate-500">{e.phone}</div></Td>
+              <Td><LeadCard name={e.student_name} phone={e.phone} notes={e.notes} /></Td>
               <Td>{(e.course_interest ?? e.course?.name)
                 ? <div className="max-w-[12rem] text-xs font-semibold text-slate-800">{e.course_interest ?? e.course?.name}</div>
                 : <span className="text-xs text-slate-400">Not known</span>}</Td>
@@ -226,6 +181,60 @@ function CallNotes({ calls, remarks }: { calls: Call[]; remarks: string | null }
           <summary className="cursor-pointer font-semibold text-slate-500">Lead remarks (from enquiry)</summary>
           <div className="mt-1 whitespace-pre-line text-slate-600">{original}</div>
         </details>
+      )}
+    </div>
+  );
+}
+
+
+/** Reads "Label: value" lines the website lead arrived with (board, marks, parents' phones, hostel…). */
+function leadFacts(notes: string | null) {
+  const facts: Record<string, string> = {};
+  for (const line of (notes ?? '').split('\n')) {
+    const m = line.match(/^([^:]{2,40}):\s*(.+)$/);
+    const key = m?.[1].trim().toLowerCase();
+    if (m && key && !(key in facts)) facts[key] = m[2].trim(); // first value wins (a merged lead keeps its original details first)
+  }
+  const get = (...keys: string[]) => keys.map((k) => facts[k.toLowerCase()]).find(Boolean);
+  return {
+    father: get("Father's Phone"), mother: get("Mother's Phone"),
+    board: get('Board'), tenth: get('10th Marks (%)'), twelfth: get('PUC/12th Marks (%)'), neet: get('NEET Score'),
+    stay: get('Day Scholar or Hostel'),
+  };
+}
+
+const dialable = (p?: string) => (p ? p.replace(/[^\d+]/g, '') : '');
+
+/** Name, then everything a caller needs at a glance: tap-to-dial numbers, board, marks and hostel/day scholar. */
+function LeadCard({ name, phone, notes }: { name: string; phone: string; notes: string | null }) {
+  const f = leadFacts(notes);
+  const phones = [
+    { who: 'Student', n: phone },
+    { who: 'Father', n: f.father },
+    { who: 'Mother', n: f.mother },
+  ].filter((x) => x.n && dialable(x.n).length >= 7);
+  const facts = [
+    f.board && `${f.board}`,
+    f.tenth && `10th: ${f.tenth}%`,
+    f.twelfth && `12th: ${f.twelfth}%`,
+    f.neet && `NEET: ${f.neet}`,
+  ].filter(Boolean);
+  return (
+    <div className="min-w-[11rem]">
+      <div className="font-medium text-slate-900">{name}</div>
+      <div className="mt-1 space-y-0.5">
+        {phones.map((p) => (
+          <a key={p.who} href={`tel:${dialable(p.n)}`} className="flex items-center gap-1.5 text-xs text-indigo-700 hover:underline">
+            <span className="w-11 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{p.who}</span>
+            <span className="font-mono">{p.n}</span>
+          </a>
+        ))}
+      </div>
+      {(facts.length > 0 || f.stay) && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {facts.map((t) => <span key={t as string} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">{t}</span>)}
+          {f.stay && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${/hostel/i.test(f.stay) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{f.stay}</span>}
+        </div>
       )}
     </div>
   );

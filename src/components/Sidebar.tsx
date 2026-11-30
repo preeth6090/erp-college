@@ -14,7 +14,9 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
           <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{g.title}</div>
           <div className="space-y-0.5">
             {g.items.map((i) => {
-              const active = path === i.href || path.startsWith(i.href + '/');
+              const hits = (h: string) => path === h || path.startsWith(h + '/');
+              // a more specific sibling (e.g. /enquiries/new under /enquiries) takes the highlight
+              const active = hits(i.href) && !g.items.some((o) => o.href.length > i.href.length && o.href.startsWith(i.href + '/') && hits(o.href));
               return (
                 <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined}
                   className={`group flex items-center gap-3 rounded-xl px-3 py-2 transition ${active ? 'bg-gradient-to-r from-indigo-600 to-violet-600 font-medium text-white shadow-lg shadow-indigo-900/30' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>

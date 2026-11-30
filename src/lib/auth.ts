@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
 import { SignJWT, jwtVerify } from 'jose';
 import { db } from './db';
-import { MODULES, type Level, type ModuleKey } from './modules';
+import { MODULES, MODULE_KEYS, type Level, type ModuleKey } from './modules';
 import { getLicense, licenseProblem } from './license';
 
 const COOKIE = 'erp_session';
@@ -75,7 +75,9 @@ export const getUser = cache(async () => {
     const license = await getLicense();
     const owner = role?.slug === 'owner';
     if (!owner && licenseProblem(license)) return null;
-    const enabled = owner || !license.modules ? null : new Set(license.modules);
+    // granted by the owner, minus anything the institution's admin switched off in Settings → Modules
+    const granted = license.modules ?? (license.modules_off.length ? MODULE_KEYS : null);
+    const enabled = owner || !granted ? null : new Set(granted.filter((k) => !license.modules_off.includes(k)));
     return { ...row, role, perms: new Set(perms), enabled, institution: license.institution_name, applyUrl: license.apply_url, idleMinutes: Math.max(1, Math.round(Number(payload.idle ?? 600) / 60)) };
   } catch {
     return null;

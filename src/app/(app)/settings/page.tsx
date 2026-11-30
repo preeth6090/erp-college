@@ -1,17 +1,24 @@
 import { db } from '@/lib/db';
-import { requireModule } from '@/lib/auth';
+import { can, isAdmin, requireModule } from '@/lib/auth';
 import { ActionForm, SubmitButton } from '@/components/forms';
-import { Badge, Card, FormGrid, Input, LinkButton, PageHeader, Select, Table, Td } from '@/components/ui';
-import { storeCampus, storeCollege, updateCampus, updateCollege, updateSetting } from '@/actions/settings';
+import { Badge, Card, FormGrid, Input, LinkButton, PageHeader, Select, Table, Td, Textarea } from '@/components/ui';
+import { saveModuleSwitches, storeCampus, storeCollege, updateCampus, updateCollege, updateSetting } from '@/actions/settings';
+import { saveDigest, sendTestDigest } from '@/actions/digest';
+import { bulkNotifyEnquiries } from '@/actions/admissions';
+import { getDigestConfig } from '@/lib/digest';
+import { ALWAYS_ON, MODULES, MODULE_KEYS } from '@/lib/modules';
 import { getLicense } from '@/lib/license';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 
 export const metadata = { title: 'System Administration & RBAC' };
 export const dynamic = 'force-dynamic';
 
 export default async function Settings() {
-  await requireModule('settings');
+  const me = await requireModule('settings');
   const license = await getLicense();
+  const digest = await getDigestConfig();
+  const granted = MODULES.filter((m) => (license.modules ?? MODULE_KEYS).includes(m.key) && !ALWAYS_ON.includes(m.key));
+  const leadTools = can(me, 'enquiries', 'edit');
   const [campuses, colleges, roles, settings, auditLogs] = await Promise.all([
     db.campus.findMany(), db.college.findMany({ include: { campus: true } }), db.role.findMany(), db.systemSetting.findMany(),
     db.auditLog.findMany({ include: { user: true }, orderBy: { created_at: 'desc' }, take: 30 }),
@@ -21,6 +28,48 @@ export default async function Settings() {
   return (
     <div className="space-y-4">
       <PageHeader title="System Administration, RBAC, Audit & Backup" />
+      {isAdmin(me) && (
+        <Card title="Modules — switch parts of VidyaOS on or off">
+          <ActionForm action={saveModuleSwitches} reset={false} className="space-y-3 p-4">
+            <p className="text-xs text-slate-500">Unticked modules disappear from the menu for everyone in this institution. Tick one again any time to bring it back — no data is deleted.</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {granted.map((m) => (
+                <label key={m.key} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                  <input type="checkbox" name="on" value={m.key} defaultChecked={!license.modules_off.includes(m.key)} />
+                  {m.label}
+                </label>
+              ))}
+            </div>
+            <SubmitButton>Save modules</SubmitButton>
+          </ActionForm>
+        </Card>
+      )}
+      {leadTools && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="Leads — bulk message to active leads">
+            <ActionForm action={bulkNotifyEnquiries} className="space-y-3 p-4">
+              <p className="text-xs text-slate-500">Goes to every lead that is New or Follow-up. DND and Not Interested leads are always left out.</p>
+              <Select label="Channel" name="channel" options={['WhatsApp', 'SMS', 'Email']} />
+              <Textarea label="Message" name="message" required placeholder="Message to all active leads..." />
+              <SubmitButton tone="emerald">Send bulk message</SubmitButton>
+            </ActionForm>
+          </Card>
+          <Card title="Leads — morning digest email (7:00 AM)">
+            <div className="space-y-4 p-4">
+              <ActionForm action={saveDigest} reset={false}>
+                <p className="text-xs text-slate-500">Every morning at about 7:00 AM IST one email lists everything new since the last one (website leads first) and the follow-ups due.</p>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={digest.enabled} /> Send the morning digest</label>
+                <Textarea label="Send to (emails, separated by commas)" name="recipients" defaultValue={digest.recipients.join(', ')} placeholder="admissions@yourcollege.in, principal@yourcollege.in" />
+                <SubmitButton>Save</SubmitButton>
+              </ActionForm>
+              <ActionForm action={sendTestDigest} reset={false}>
+                <p className="text-xs text-slate-500">{digest.last_sent ? `Last sent ${fmtDate(digest.last_sent)}.` : 'Not sent yet.'} A test sends the last 24 hours to your own email only.</p>
+                <SubmitButton tone="slate">Send me a test now</SubmitButton>
+              </ActionForm>
+            </div>
+          </Card>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Master Institution / University Name">
           <p className="mb-2 text-xs text-slate-500">Overall parent university or institutional group name.</p>
