@@ -19,6 +19,16 @@ export function LeadFilters({ fields, placeholder }: { fields: Field[]; placehol
   const [q, setQ] = useState(params.get('q') ?? '');
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // the panel floats over the list; close it on an outside click or Esc
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
 
   const apply = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
@@ -41,7 +51,7 @@ export function LeadFilters({ fields, placeholder }: { fields: Field[]; placehol
     .map(({ f, v }) => ({ key: f.key, text: `${f.label}: ${f.options?.find((o) => o.value === v)?.label ?? v}` }));
 
   return (
-    <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+    <div ref={rootRef} className="relative flex w-full flex-col gap-2 sm:w-auto sm:items-end">
       <div className="flex items-center gap-2">
         <div className="relative">
           <input type="search" value={q} onChange={(e) => onType(e.target.value)} placeholder={placeholder} aria-label="Search leads"
@@ -58,7 +68,12 @@ export function LeadFilters({ fields, placeholder }: { fields: Field[]; placehol
       </div>
 
       {open && (
-        <div className="grid w-full gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:w-[34rem] sm:grid-cols-2">
+        <div role="dialog" aria-label="Filters" className="absolute right-0 top-11 z-30 w-[min(34rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/10">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-800">Filters</span>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-900">Done</button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((f) => (
             <label key={f.key} className="text-[11px] font-medium text-slate-600">
               {f.label}
@@ -72,6 +87,7 @@ export function LeadFilters({ fields, placeholder }: { fields: Field[]; placehol
               )}
             </label>
           ))}
+          </div>
         </div>
       )}
 
