@@ -15,6 +15,13 @@
   --color-fuchsia-500: #e6a82b; --color-fuchsia-600: #c9871a; --color-fuchsia-700: #a66816; --color-fuchsia-800: #865217; --color-fuchsia-900: #6f4416; --color-fuchsia-950: #3f2308;
 }
 
+/* Older browsers (Chrome < 111, Safari < 16.2) reject Tailwind's "to bottom in oklab" gradients and drop the whole background. */
+@supports not (background-image: linear-gradient(in oklab, red, red)) {
+  .bg-gradient-to-b { --tw-gradient-position: to bottom; }
+  .bg-gradient-to-r { --tw-gradient-position: to right; }
+  .bg-gradient-to-br { --tw-gradient-position: to bottom right; }
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: #fff !important; }

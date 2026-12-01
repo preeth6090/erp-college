@@ -35,7 +35,7 @@ export function AppShell({ brand, nav, footer, header, viewOnly = [], idleMinute
         data-mini={collapsed}
         onMouseEnter={() => setSidebarHovered(true)}
         onMouseLeave={() => setSidebarHovered(false)}
-        className={`group/shell no-print fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-shrink-0 flex-col bg-gradient-to-b from-indigo-900 via-indigo-950 to-[#070f26] text-slate-200 transition-[transform,width] duration-200 lg:sticky lg:top-0 lg:h-dvh lg:max-w-none lg:translate-x-0 ${collapsed ? 'lg:w-[76px]' : 'lg:w-64'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`group/shell no-print fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-shrink-0 flex-col bg-indigo-950 bg-gradient-to-b from-indigo-900 via-indigo-950 to-[#070f26] text-slate-200 transition-[transform,width] duration-200 lg:sticky lg:top-0 lg:h-dvh lg:max-w-none lg:translate-x-0 ${collapsed ? 'lg:w-[76px]' : 'lg:w-64'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex items-center justify-between border-b border-white/5 px-5 py-4 lg:group-data-[mini=true]/shell:justify-center lg:group-data-[mini=true]/shell:px-2">
           <div className="min-w-0 flex-shrink-0">{brand}</div>
