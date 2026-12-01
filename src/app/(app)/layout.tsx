@@ -7,7 +7,7 @@ import { NAV } from '@/lib/nav';
 import { CREATOR_LINE } from '@/lib/brand';
 import { Sidebar } from '@/components/Sidebar';
 import { AppShell } from '@/components/AppShell';
-import { Logo } from '@/components/Logo';
+import { Logo, LogoMark } from '@/components/Logo';
 import { LogOut, KeyRound, ExternalLink } from 'lucide-react';
 import { logout } from '@/actions/auth';
 import { QuotaBadges } from '@/components/QuotaBadges';
@@ -29,7 +29,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       initialMini={(await cookies()).get('vos_mini')?.value === '1'}
       viewOnly={viewOnly}
       idleMinutes={user.idleMinutes}
-      brand={<div className="min-w-0"><Logo />{user.institution && <div className="mt-1.5 truncate pl-0.5 text-[11px] font-medium text-slate-400">{user.institution}</div>}</div>}
+      brand={<div className="min-w-0">
+        <span className="block lg:group-data-[mini=true]/shell:hidden"><Logo /></span>
+        <LogoMark size={34} className="hidden lg:group-data-[mini=true]/shell:block" />
+        {user.institution && <div className="mt-1.5 truncate pl-0.5 text-[11px] font-medium text-slate-400 lg:group-data-[mini=true]/shell:hidden">{user.institution}</div>}
+      </div>}
       nav={<Sidebar groups={groups} />}
       footer={<div className="border-t border-white/5 px-5 py-3 text-[11px] text-slate-500 lg:group-data-[mini=true]/shell:hidden">{CREATOR_LINE}</div>}
       header={

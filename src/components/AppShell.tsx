@@ -11,6 +11,9 @@ export function AppShell({ brand, nav, footer, header, viewOnly = [], idleMinute
   const [open, setOpen] = useState(false);
   // desktop: icon-only sidebar, remembered in a cookie so the server draws it right first time (no flicker)
   const [mini, setMini] = useState(initialMini);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  // collapsed to icons when pinned mini AND not being hovered — hovering pops the full menu open
+  const collapsed = mini && !sidebarHovered;
   const toggleMini = () => setMini((m) => { document.cookie = `vos_mini=${m ? '0' : '1'}; path=/; max-age=31536000; samesite=lax`; return !m; });
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
@@ -29,11 +32,13 @@ export function AppShell({ brand, nav, footer, header, viewOnly = [], idleMinute
       {open && <div className="no-print fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <aside
         id="sidebar"
-        data-mini={mini}
-        className={`group/shell no-print fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-shrink-0 flex-col bg-gradient-to-b from-indigo-900 via-indigo-950 to-[#070f26] text-slate-200 transition-[transform,width] duration-200 lg:sticky lg:top-0 lg:h-dvh lg:max-w-none lg:translate-x-0 ${mini ? 'lg:w-[76px]' : 'lg:w-64'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        data-mini={collapsed}
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseLeave={() => setSidebarHovered(false)}
+        className={`group/shell no-print fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-shrink-0 flex-col bg-gradient-to-b from-indigo-900 via-indigo-950 to-[#070f26] text-slate-200 transition-[transform,width] duration-200 lg:sticky lg:top-0 lg:h-dvh lg:max-w-none lg:translate-x-0 ${collapsed ? 'lg:w-[76px]' : 'lg:w-64'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4 lg:group-data-[mini=true]/shell:px-3">
-          <div className="overflow-hidden lg:group-data-[mini=true]/shell:h-9 lg:group-data-[mini=true]/shell:w-9">{brand}</div>
+        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4 lg:group-data-[mini=true]/shell:justify-center lg:group-data-[mini=true]/shell:px-2">
+          <div className="min-w-0 flex-shrink-0">{brand}</div>
           <button type="button" onClick={() => setOpen(false)} className="-mr-2 rounded-lg p-2 text-slate-400 hover:bg-slate-800 lg:hidden" aria-label="Close menu">✕</button>
         </div>
         {nav}
