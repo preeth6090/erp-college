@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '@/lib/db';
+import { nameCase } from '@/lib/nameCase';
 import { getLicense, licenseProblem } from '@/lib/license';
 
 /**
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
             campaign_name: [...campaigns].join(' + ').slice(0, 100) || null,
             course_interest: l.course && (isApp || !ex.course_interest) ? l.course : ex.course_interest,
             email: ex.email ?? email,
-            student_name: isApp && l.name ? l.name : ex.student_name, // the Apply form has the name as on the marks card
+            student_name: isApp && l.name ? nameCase(l.name) : ex.student_name, // the Apply form has the name as on the marks card
           },
         });
         await db.enquiryFollowup.create({
@@ -110,7 +111,7 @@ export async function POST(req: Request) {
         created = await db.admissionEnquiry.create({
           data: {
             enquiry_no: `ENQ-${new Date().getFullYear()}-W${Math.floor(10000 + Math.random() * 90000)}`,
-            student_name: l.name || email || phone, phone: l.phone || '—', email, source: 'Website', campaign_name: l.campaign,
+            student_name: l.name ? nameCase(l.name) : email || phone, phone: l.phone || '—', email, source: 'Website', campaign_name: l.campaign,
             course_id: course?.id, course_interest: l.course || course?.name, status: 'New', notes: notes || undefined,
           },
           select: { enquiry_no: true },

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { initialPasswordHash } from '@/lib/defaults';
 import { z } from 'zod';
 import { db } from '@/lib/db';
+import { nameCase } from '@/lib/nameCase';
 import { run, runPublic, notify, UserError, type ActionState } from '@/lib/action';
 import { parse, str, optStr, optEmail, optDate, optNum, oneOf, int, optInt, email, bool } from '@/lib/validators';
 import { saveUpload } from '@/lib/upload';
@@ -143,7 +144,7 @@ export async function storeEnquiry(_p: ActionState, fd: FormData): Promise<Actio
     const { followup_at, ...rest } = d;
     await db.admissionEnquiry.create({
       data: {
-        ...rest, next_followup_date: istInputToDate(followup_at), course_interest: d.course_interest ?? picked?.name, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New',
+        ...rest, student_name: nameCase(d.student_name), next_followup_date: istInputToDate(followup_at), course_interest: d.course_interest ?? picked?.name, enquiry_no: `ENQ-${year()}-${rand(100, 999)}`, status: 'New',
         ...(d.counsellor_id ? { assigned_by_id: user.id, assigned_at: new Date() } : {}),
       },
     });
